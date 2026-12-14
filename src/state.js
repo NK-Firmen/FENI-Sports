@@ -6,7 +6,7 @@ import { guessFocus, ROUTINE_CATALOG, defaultIds, baseValue } from './data/routi
 import { SPORTS } from './data/sports.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
-  mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart
+  mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart, lastStationWeight
 } from './lib/calc.js';
 
 const TABS = ['home', 'plans', 'progress', 'leaderboard'];
@@ -188,9 +188,15 @@ if (typeof window !== 'undefined') {
 
 // ---------- Pläne ----------
 export function allPlans() {
-  return [...BUILTIN_PLANS, ...state.plans.map((p) => ({ ...p, builtin: false }))];
+  return [...BUILTIN_PLANS, ...state.plans.filter((p) => p.kind !== 'single').map((p) => ({ ...p, builtin: false }))];
 }
-export function findPlan(id) { return allPlans().find((p) => p.id === id) || null; }
+// Einzeltage: ein einzelner Trainingstag ohne 6-Wochen-Plan, wie eigene Pläne für alle sichtbar
+export function singleDays() {
+  return state.plans.filter((p) => p.kind === 'single').map((p) => ({ ...p, builtin: false })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+export function findPlan(id) { return allPlans().find((p) => p.id === id) || singleDays().find((p) => p.id === id) || null; }
+// Freies Training: leer starten und die Übungen im Training hinzufügen
+export const FREE_PLAN = { id: 'frei', name: 'Freies Training', days: [{ id: 'frei', name: 'Freies Training', focus: 'ganzkoerper', items: [] }] };
 export function currentPlanInfo() {
   const cp = state.profile?.currentPlan;
   if (!cp) return null;
@@ -212,8 +218,10 @@ export async function startPlan(planId) {
 }
 export async function savePlan(plan) {
   const id = plan.id || uid();
+  const single = plan.kind === 'single';
   const clean = {
-    id, name: plan.name.trim() || 'Eigener Plan', weeks: Math.min(6, Math.max(1, Number(plan.weeks) || 6)),
+    id, name: plan.name.trim() || (single ? 'Einzeltag' : 'Eigener Plan'), weeks: single ? 1 : Math.min(6, Math.max(1, Number(plan.weeks) || 6)),
+    ...(single ? { kind: 'single' } : {}),
     visibility: plan.visibility === 'private' ? 'private' : 'all', ownerName: state.profile?.name || '',
     days: plan.days.map((d) => ({ ...d, focus: d.focus || guessFocus(d.items, exById) }))
   };
@@ -267,6 +275,17 @@ export function buildItem(target, sessions = state.sessions) {
 
 export function startWorkout({ plan, dayIndex, partner }) {
   const day = plan.days[dayIndex];
+  if (day.circuit) {
+    // Zirkel: Stationen auf Zeit; Gewichte vom letzten Zirkel
+    const w = {
+      id: uid(), mode: 'zirkel', planId: plan.id, planName: plan.name, dayId: day.id, dayName: day.name, focus: day.focus || 'ganzkoerper',
+      startedAt: Date.now(), partnerUid: partner?.uid || '', partnerName: partner?.name || '', items: [],
+      circuit: { ...day.circuit }, start: 0, run: null,
+      stations: day.items.map((it) => ({ ex: it.ex, w: lastStationWeight(it.ex, state.sessions) }))
+    };
+    setWorkout(w);
+    return w;
+  }
   const items = day.items.map((t) => buildItem(t));
   const first = items.find((it) => exType(exById(it.ex)) === 'weight' && it.sets[0]?.w);
   if (first && first === items[0]) {
@@ -275,7 +294,7 @@ export function startWorkout({ plan, dayIndex, partner }) {
     first.sets = [...ws.map((s) => ({ w: s.w, r: s.r, warmup: true, done: false, pct: s.pct })), ...first.sets];
   }
   const w = {
-    id: uid(), planId: plan.id, planName: plan.name, dayId: day.id, dayName: day.name, focus: day.focus || guessFocus(day.items, exById),
+    id: uid(), planId: plan.id, planName: plan.name, dayId: day.id, dayName: day.name, focus: day.focus || (day.items.length ? guessFocus(day.items, exById) : 'ganzkoerper'),
     startedAt: Date.now(), partnerUid: partner?.uid || '', partnerName: partner?.name || '', idx: 0, items, rest: null
   };
   setWorkout(w);
@@ -392,8 +411,95 @@ export async function finishWorkout() {
     setState({ sessions, profile: { ...state.profile, bests, lastSessionAt: w.startedAt }, board: null });
     state.store.saveProfile({ bests, lastSessionAt: w.startedAt });
   }
+  // Für „Als Einzeltag speichern“ nach einem freien Training
+  const dayItems = w.items.map((it) => ({ ex: it.ex, sets: Math.max(1, it.sets.filter((s) => !s.warmup).length), min: it.target.min, max: it.target.max, rest: it.target.rest }));
   setWorkout(null);
-  setState({ lastSummary: { session, next } });
+  setState({ lastSummary: { session, next, free: w.planId === FREE_PLAN.id, dayItems } });
+  return session;
+}
+
+export async function saveSingleDay(name, items) {
+  const n = name.trim();
+  return savePlan({ kind: 'single', name: n, weeks: 1, visibility: 'all', days: [{ id: uid(), name: n, items }] });
+}
+
+// ---------- Zirkel im Training ----------
+export function setCircuit(patch) {
+  updateWorkout((w) => {
+    if (w.run) return;
+    const { start, ...c } = patch;
+    if (start !== undefined) w.start = start;
+    Object.assign(w.circuit, c);
+  });
+}
+export function setStationWeight(i, value) { updateWorkout((w) => { w.stations[i].w = value; }); }
+function nextPhase(w, run) {
+  const n = w.stations.length; const c = w.circuit;
+  if (run.phase === 'work') {
+    if (run.k < n - 1) return { ...run, phase: 'switch', dur: c.switch };
+    if (run.round < c.rounds) return { ...run, phase: 'pause', dur: c.pause };
+    return { ...run, phase: 'done', dur: 0 };
+  }
+  if (run.phase === 'switch') return { ...run, phase: 'work', k: run.k + 1, dur: c.work };
+  if (run.phase === 'pause') return { ...run, phase: 'work', k: 0, round: run.round + 1, dur: c.work };
+  return run;
+}
+export function circuitStart() {
+  updateWorkout((w) => { w.run = { phase: 'work', round: 1, k: 0, endsAt: Date.now() + w.circuit.work * 1000 }; });
+}
+// Schaltet weiter, wenn die Zeit abgelaufen ist (auch mehrere Abschnitte, wenn die App im Hintergrund war).
+// Gibt den neuen Abschnitt zurück (für die Töne) oder null.
+export function circuitTick(now = Date.now()) {
+  const w = state.workout;
+  if (!w || w.mode !== 'zirkel' || !w.run || w.run.paused || w.run.phase === 'done' || now < w.run.endsAt) return null;
+  let run = { ...w.run };
+  let last = null;
+  while (run.phase !== 'done' && now >= run.endsAt) {
+    const nx = nextPhase(w, run);
+    run = { ...nx, endsAt: run.endsAt + nx.dur * 1000 };
+    delete run.dur;
+    last = run.phase;
+  }
+  updateWorkout((x) => { x.run = run; });
+  return last;
+}
+export function circuitPause() {
+  updateWorkout((w) => { if (w.run && !w.run.paused) { w.run.paused = true; w.run.left = Math.max(0, w.run.endsAt - Date.now()); } });
+}
+export function circuitResume() {
+  updateWorkout((w) => { if (w.run?.paused) { w.run.paused = false; w.run.endsAt = Date.now() + (w.run.left || 0); delete w.run.left; } });
+}
+export function circuitSkip() {
+  updateWorkout((w) => { if (w.run && w.run.phase !== 'done') { w.run.paused = false; delete w.run.left; w.run.endsAt = Date.now(); } });
+  return circuitTick();
+}
+export function circuitStationsDone(w) {
+  const r = w.run; const n = w.stations.length;
+  if (!r) return 0;
+  if (r.phase === 'done') return w.circuit.rounds * n;
+  return (r.round - 1) * n + r.k + (r.phase === 'work' ? 0 : 1);
+}
+export async function finishCircuit() {
+  const w = state.workout;
+  if (!w || w.mode !== 'zirkel') return null;
+  const endedAt = Date.now();
+  const n = w.stations.length;
+  const stationsDone = circuitStationsDone(w);
+  const session = {
+    id: w.id, mode: 'zirkel', planId: w.planId, planName: w.planName, dayId: w.dayId, dayName: w.dayName, focus: w.focus,
+    startedAt: w.startedAt, endedAt, durationSec: Math.round((endedAt - w.startedAt) / 1000),
+    partnerUid: w.partnerUid, partnerName: w.partnerName,
+    circuit: w.circuit, start: w.start, stations: w.stations.map((s) => ({ ex: s.ex, w: Number(s.w) || 0 })),
+    stationsDone, roundsDone: Math.floor(stationsDone / n), exercises: [], volume: 0, setCount: 0, prs: []
+  };
+  if (stationsDone > 0) {
+    await state.store.saveSession(session);
+    const sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)].sort((a, b) => b.startedAt - a.startedAt);
+    setState({ sessions, profile: { ...state.profile, lastSessionAt: w.startedAt }, board: null });
+    state.store.saveProfile({ lastSessionAt: w.startedAt });
+  }
+  setWorkout(null);
+  setState({ lastSummary: { session, next: [] } });
   return session;
 }
 

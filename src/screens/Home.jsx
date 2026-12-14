@@ -1,18 +1,14 @@
 import { useState, useMemo, useEffect } from 'preact/hooks';
-import { useAppState, navigate, goTab, currentPlanInfo, startWorkout, findPlan, loadBoard, weeklyRecapDue, markWeeklySeen } from '../state.js';
-import { TabBar, Sheet, Avatar, Bar } from '../components/ui.jsx';
-import { IconPlans, IconChart, IconTrophy, IconMedal, IconPlay, IconFlame, IconRun } from '../components/Icons.jsx';
+import { useAppState, navigate, goTab, currentPlanInfo, findPlan, loadBoard, weeklyRecapDue, markWeeklySeen } from '../state.js';
+import { TabBar, Avatar, Bar } from '../components/ui.jsx';
+import { IconPlans, IconChart, IconTrophy, IconMedal, IconPlay, IconRun } from '../components/Icons.jsx';
 import { SportSheet } from '../components/SportSheet.jsx';
+import { StartSheet } from '../components/StartSheet.jsx';
 import { WeeklyRecap, buildRecap } from '../components/WeeklyRecap.jsx';
 import { exById, exType } from '../data/exercises.js';
 import { FOCUS_LABEL } from '../data/routines.js';
-import { suggestNextPlanId } from '../data/plans.js';
-import { fmtDay, firstName, fmtNum, fmtClock, weeklySeries, DAY, fmtBest } from '../lib/calc.js';
-
-export function estimateMinutes(day) {
-  const sec = day.items.reduce((s, it) => s + it.sets * (45 + (it.rest || 90)), 0);
-  return Math.max(15, Math.round(sec / 60 / 5) * 5);
-}
+import { suggestNextPlanId, estimateDayMinutes } from '../data/plans.js';
+import { fmtDay, fmtNum, fmtClock, weeklySeries, DAY, fmtBest, firstName } from '../lib/calc.js';
 
 function progressTeaser(sessions) {
   const since = Date.now() - 56 * DAY;
@@ -75,7 +71,7 @@ export function Home() {
         <section class="card mt-20" aria-label="Nächstes Training">
           <div class="between"><p class="label">Nächstes Training</p><p class="small red-text" style={{ fontWeight: 600 }}>Tag {info.nextIdx + 1} von {info.plan.days.length}</p></div>
           <h2 class="display display-l mt-4">{nextDay.name}</h2>
-          <p class="muted mt-4" style={{ fontSize: '15px' }}>{FOCUS_LABEL[nextDay.focus] || ''} · ca. {estimateMinutes(nextDay)} Min.</p>
+          <p class="muted mt-4" style={{ fontSize: '15px' }}>{nextDay.circuit ? `Zirkel · ${nextDay.items.length} Stationen` : FOCUS_LABEL[nextDay.focus] || ''} · ca. {estimateDayMinutes(nextDay)} Min.</p>
           <div class="mt-12">
             <div class="between small muted" style={{ alignItems: 'flex-start' }}><span style={{ minWidth: 0 }}>{info.plan.name}</span><span class="nowrap">Woche {Math.min(info.week, info.weeks)} von {info.weeks}</span></div>
             <div class="mt-4"><Bar pct={(Math.min(info.week, info.weeks) / info.weeks) * 100} /></div>
@@ -96,6 +92,7 @@ export function Home() {
           <h2 class="display display-m mt-4">Wähle deinen ersten Plan</h2>
           <p class="muted mt-8">Es gibt fertige Pläne für eure Geräte. Du kannst auch einen eigenen bauen.</p>
           <button class="btn mt-16" onClick={() => goTab('plans')}>Pläne ansehen</button>
+          <button class="btn secondary mt-8" onClick={() => setSheet(true)}><IconPlay color="var(--text)" /> Einzelnen Tag trainieren</button>
           <button class="btn secondary mt-8" onClick={() => setSportOpen(true)}><IconRun size={20} /> Anderen Sport eintragen</button>
         </section>
       )}
@@ -123,49 +120,10 @@ export function Home() {
         </button>
       </div>
 
-      {info && nextDay && <StartSheet open={sheet} onClose={() => setSheet(false)} info={info} />}
+      <StartSheet open={sheet} onClose={() => setSheet(false)} info={info && nextDay ? info : null} />
       <SportSheet open={sportOpen} onClose={() => setSportOpen(false)} />
       <WeeklyRecap recap={recap} onClose={() => setRecap(null)} />
       <TabBar active="home" />
     </main>
-  );
-}
-
-function StartSheet({ open, onClose, info }) {
-  const { members, user, sessions } = useAppState();
-  const others = members.filter((m) => m.uid !== user.uid);
-  const lastPartnerUid = sessions.find((s) => s.partnerUid)?.partnerUid || '';
-  const [partner, setPartner] = useState(lastPartnerUid);
-  const [dayIdx, setDayIdx] = useState(info.nextIdx);
-  const go = (withWarmup) => {
-    const p = others.find((m) => m.uid === partner);
-    startWorkout({ plan: info.plan, dayIndex: dayIdx, partner: p ? { uid: p.uid, name: firstName(p.name) } : null });
-    onClose();
-    navigate(withWarmup ? 'warmup' : 'workout');
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title="Training starten">
-      <p class="label">Mit wem trainierst du?</p>
-      <div class="chips mt-8">
-        <button class="chip" aria-pressed={!partner ? 'true' : 'false'} onClick={() => setPartner('')}>Allein</button>
-        {others.map((m) => <button key={m.uid} class="chip" aria-pressed={partner === m.uid ? 'true' : 'false'} onClick={() => setPartner(m.uid)}>{firstName(m.name)}</button>)}
-      </div>
-      <p class="label mt-16">Trainingstag</p>
-      <p class="small muted">Wenn ihr gemeinsam trainiert, wählt denselben Tag.</p>
-      <ul class="list mt-8">
-        {info.plan.days.map((d, i) => (
-          <li key={d.id}>
-            <button class="list-item" style={{ minHeight: '56px', borderColor: dayIdx === i ? 'var(--red)' : undefined }} aria-pressed={dayIdx === i ? 'true' : 'false'} onClick={() => setDayIdx(i)}>
-              <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-                <span class="li-title">{d.name}</span>
-                <span class="li-sub">{d.items.length} Übungen · ca. {estimateMinutes(d)} Min.{i === info.nextIdx ? ' · als Nächstes dran' : ''}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button class="btn mt-16" onClick={() => go(true)}><IconFlame size={20} color="#fff" /> Mit Aufwärmen starten</button>
-      <button class="btn secondary mt-8" onClick={() => go(false)}>Direkt loslegen</button>
-    </Sheet>
   );
 }

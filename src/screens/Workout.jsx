@@ -11,6 +11,7 @@ import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, Ic
 import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
 import { fmtNum, fmtClock, fmtSetShort, parseNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
+import { Circuit } from './Circuit.jsx';
 
 // Alle Bänder im Studio sind gleich stark
 const ASSIST = [{ value: '', label: 'Ohne Band' }, { value: 'band', label: 'Mit Band' }];
@@ -67,11 +68,12 @@ export function Workout() {
   const restHidden = !!rest?.hidden;
 
   if (!workout) return <Redirect />;
+  if (workout.mode === 'zirkel') return <Circuit />;
   if (!workout.items.length) {
     return (
       <main class="screen">
         <TopBar onBack={() => goTab('home')} />
-        <p class="empty">Keine Übungen mehr im Training.</p>
+        <p class="empty">Noch keine Übung im Training. Füge die erste hinzu.</p>
         <button class="btn" onClick={() => setPicker(true)}>Übung hinzufügen</button>
         <button class="btn secondary mt-8" onClick={discardWorkout}>Training verwerfen</button>
         <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={addExercise} />

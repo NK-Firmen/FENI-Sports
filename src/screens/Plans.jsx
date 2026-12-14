@@ -1,11 +1,14 @@
 import { useState } from 'preact/hooks';
-import { useAppState, navigate, back, allPlans, findPlan, currentPlanInfo, startPlan, deletePlan, goTab } from '../state.js';
+import { useAppState, navigate, back, allPlans, singleDays, findPlan, currentPlanInfo, startPlan, deletePlan, goTab } from '../state.js';
 import { TabBar, TopBar, Bar, Confirm, Avatar } from '../components/ui.jsx';
-import { IconPlus, IconNext, IconBook, IconSearch } from '../components/Icons.jsx';
+import { IconPlus, IconNext, IconBook, IconSearch, IconPlay } from '../components/Icons.jsx';
+import { StartSheet } from '../components/StartSheet.jsx';
 import { exById, EXERCISES, GROUPS, EQUIPMENT } from '../data/exercises.js';
+import { hasCircuit, estimateDayMinutes } from '../data/plans.js';
 import { firstName } from '../lib/calc.js';
 
 function planMeta(p) {
+  if (p.kind === 'single') { const d = p.days[0]; return `${d.items.length} ${d.items.length === 1 ? 'Übung' : 'Übungen'} · ca. ${estimateDayMinutes(d)} Min.`; }
   const n = p.days.length;
   return `${n} ${n === 1 ? 'Tag' : 'Tage'} · ${p.weeks} Wochen${p.freq ? ` · ${p.freq}` : ''}`;
 }
@@ -15,6 +18,7 @@ export function Plans() {
   const [filter, setFilter] = useState('all');
   const info = currentPlanInfo();
   const plans = allPlans().filter((p) => filter === 'all' || (filter === 'builtin' ? p.builtin : !p.builtin));
+  const singles = singleDays();
   const samePlan = info ? members.filter((m) => m.uid !== user.uid && m.currentPlan?.id === info.plan.id) : [];
   return (
     <main class="screen has-tabbar">
@@ -57,6 +61,26 @@ export function Plans() {
         {!plans.length && <li class="empty">Noch keine eigenen Pläne. Bau den ersten!</li>}
       </ul>
 
+      <div class="between mt-20">
+        <h2 class="h2">Einzeltage</h2>
+        <button class="btn small secondary" onClick={() => navigate('editor', { single: true })}><IconPlus size={18} /> Neuer Einzeltag</button>
+      </div>
+      <p class="small muted mt-4">Einzelne Trainingstage ohne 6-Wochen-Plan. Sie zählen nicht zu deinem Plan.</p>
+      <ul class="list mt-8">
+        {singles.map((p) => (
+          <li key={p.id}>
+            <button class="list-item" onClick={() => navigate('plan', { id: p.id })}>
+              <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <span class="li-title">{p.name}</span>
+                <span class="li-sub">von {p.ownerUid === user.uid ? 'dir' : firstName(p.ownerName || '')} · {planMeta(p)}</span>
+              </span>
+              <IconNext size={18} color="var(--text-2)" />
+            </button>
+          </li>
+        ))}
+        {!singles.length && <li class="empty">Noch keine Einzeltage. Bau einen oder speichere ein freies Training.</li>}
+      </ul>
+
       <button class="btn secondary mt-16" onClick={() => navigate('library')}><IconBook size={20} /> Alle Übungen und Anleitungen</button>
       <TabBar active="plans" />
     </main>
@@ -68,14 +92,17 @@ export function PlanDetail({ id }) {
   const plan = findPlan(id);
   const [ask, setAsk] = useState(false);
   const [del, setDel] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   if (!plan) return <main class="screen"><TopBar onBack={back} /><p class="empty">Diesen Plan gibt es nicht mehr.</p></main>;
   const info = currentPlanInfo();
   const isCurrent = info?.plan.id === plan.id;
   const own = !plan.builtin && plan.ownerUid === user.uid;
-  const copy = () => navigate('editor', { copyOf: plan.id });
+  const single = plan.kind === 'single';
+  const copy = () => navigate('editor', single ? { copyOf: plan.id, single: true } : { copyOf: plan.id });
+  const title = single ? (own ? 'Dein Einzeltag' : `Einzeltag von ${firstName(plan.ownerName || '')}`) : plan.builtin ? 'Fertiger Plan' : own ? 'Dein Plan' : `Plan von ${firstName(plan.ownerName || '')}`;
   return (
     <main class="screen has-actionbar">
-      <TopBar onBack={back} title={plan.builtin ? 'Fertiger Plan' : own ? 'Dein Plan' : `Plan von ${firstName(plan.ownerName || '')}`} />
+      <TopBar onBack={back} title={title} />
       <h1 class="display display-m mt-12">{plan.name}</h1>
       <p class="muted mt-4">{planMeta(plan)}{plan.goal ? ` · ${plan.goal}` : ''}</p>
       {plan.description && <p class="mt-8" style={{ fontSize: '15px' }}>{plan.description}</p>}
@@ -83,7 +110,22 @@ export function PlanDetail({ id }) {
 
       {plan.days.map((d, k) => (
         <section key={d.id} class="card mt-12" aria-label={d.name}>
-          <h2 class="h2"><span class="red-text">Tag {String.fromCharCode(65 + k)}</span> · {d.name}</h2>
+          {single ? <h2 class="h2">Übungen</h2> : <h2 class="h2"><span class="red-text">Tag {String.fromCharCode(65 + k)}</span> · {d.name}</h2>}
+          {d.circuit ? (
+            <>
+              <p class="small muted mt-4">Zirkel · {d.items.length} Stationen · {d.circuit.rounds} Runden · {d.circuit.work} s Arbeit, {d.circuit.switch} s Wechsel · ca. {estimateDayMinutes(d)} Min.</p>
+              <ol class="divided mt-8">
+                {d.items.map((it, n) => (
+                  <li key={n}>
+                    <button class="row grow" style={{ border: 0, background: 'transparent', color: '#fff', padding: '6px 0', textAlign: 'left', minHeight: '44px' }} onClick={() => navigate('exercise', { id: it.ex })}>
+                      <span class="num red-text" style={{ width: '24px', fontSize: '17px' }}>{n + 1}</span>
+                      <span class="grow" style={{ fontSize: '15px' }}>{exById(it.ex).name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : (
           <ul class="divided mt-8">
             {d.items.map((it, n) => {
               const ex = exById(it.ex);
@@ -97,25 +139,31 @@ export function PlanDetail({ id }) {
               );
             })}
           </ul>
+          )}
         </section>
       ))}
 
-      <div class="row mt-16">
-        <button class="btn secondary" onClick={copy}>Kopieren & anpassen</button>
-        {own && <button class="btn secondary" onClick={() => navigate('editor', { id: plan.id })}>Bearbeiten</button>}
-      </div>
-      {own && <button class="btn danger mt-8" onClick={() => setDel(true)}>Plan löschen</button>}
+      {(!hasCircuit(plan) || own) && (
+        <div class="row mt-16">
+          {!hasCircuit(plan) && <button class="btn secondary" onClick={copy}>Kopieren & anpassen</button>}
+          {own && <button class="btn secondary" onClick={() => navigate('editor', { id: plan.id })}>Bearbeiten</button>}
+        </div>
+      )}
+      {own && <button class="btn danger mt-8" onClick={() => setDel(true)}>{single ? 'Einzeltag löschen' : 'Plan löschen'}</button>}
 
       <div class="actionbar">
-        {isCurrent
+        {single
+          ? <button class="btn" onClick={() => setStartOpen(true)}><IconPlay /> Diesen Tag trainieren</button>
+          : isCurrent
           ? <button class="btn" onClick={() => goTab('home')}>Zum nächsten Training</button>
           : <button class="btn" onClick={() => (profile?.currentPlan ? setAsk(true) : startPlan(plan.id).then(() => goTab('home')))}>Diesen Plan starten</button>}
       </div>
       <Confirm open={ask} onClose={() => setAsk(false)} title="Plan wechseln?" confirm="Plan starten"
         text={`Dein aktueller Plan endet. „${plan.name}“ startet mit Woche 1 und läuft ${plan.weeks} Wochen.`}
         onConfirm={() => startPlan(plan.id).then(() => goTab('home'))} />
-      <Confirm open={del} onClose={() => setDel(false)} title="Plan löschen?" confirm="Löschen" text="Der Plan verschwindet für alle. Deine Trainings bleiben gespeichert."
+      <Confirm open={del} onClose={() => setDel(false)} title={single ? 'Einzeltag löschen?' : 'Plan löschen?'} confirm="Löschen" text={`${single ? 'Der Einzeltag' : 'Der Plan'} verschwindet für alle. Deine Trainings bleiben gespeichert.`}
         onConfirm={() => deletePlan(plan.id).then(() => back())} />
+      {single && <StartSheet open={startOpen} onClose={() => setStartOpen(false)} info={info} preset={{ kind: 'single', id: plan.id }} />}
     </main>
   );
 }

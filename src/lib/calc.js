@@ -272,3 +272,14 @@ export function monthStart(ts = Date.now(), offset = 0) {
   return new Date(d.getFullYear(), d.getMonth() + offset, 1).getTime();
 }
 export const monthName = (ts) => new Date(ts).toLocaleDateString('de-DE', { month: 'long' });
+
+// ---------- Zirkel ----------
+// Gewicht einer Station vom letzten Zirkel, in dem sie vorkam
+export function lastStationWeight(exId, sessions = []) {
+  for (const s of sessions) {
+    if (s.mode !== 'zirkel') continue;
+    const st = (s.stations || []).find((x) => x.ex === exId && Number(x.w) > 0);
+    if (st) return Number(st.w);
+  }
+  return null;
+}

@@ -13,7 +13,10 @@ export const EQUIPMENT = {
   kabel: 'Latzug',
   koerper: 'Körpergewicht',
   medizinball: 'Medizinball',
-  band: 'Band'
+  band: 'Band',
+  kettlebell: 'Kettlebell',
+  box: 'Sprungbox',
+  seil: 'Springseil'
 };
 
 export const GROUPS = [
@@ -22,10 +25,11 @@ export const GROUPS = [
   { id: 'schultern', name: 'Schultern' },
   { id: 'arme', name: 'Arme' },
   { id: 'beine', name: 'Beine' },
-  { id: 'rumpf', name: 'Bauch & Rumpf' }
+  { id: 'rumpf', name: 'Bauch & Rumpf' },
+  { id: 'ganzkoerper', name: 'Ganzkörper & Kondition' }
 ];
 
-export const DEFAULT_INC = { langhantel: 2, sz: 2, kurzhantel: 2.5, maschine: 5, kabel: 5, koerper: 2.5, medizinball: 0, band: 0 };
+export const DEFAULT_INC = { langhantel: 2, sz: 2, kurzhantel: 2.5, maschine: 5, kabel: 5, koerper: 2.5, medizinball: 0, band: 0, kettlebell: 4, box: 0, seil: 0 };
 
 const SPOTTER = 'Schwere Sätze nur mit Partner als Spotter oder mit Sicherheitsablage.';
 
@@ -550,6 +554,88 @@ export const EXERCISES = [
       'Langsam zurück.'
     ],
     mistakes: ['Schultern ziehen hoch.', 'Arme beugen sich.']
+  },
+  // ---------- Zirkel: freie Übungen ----------
+  {
+    id: 'seilspringen', name: 'Seilspringen', equipment: 'seil', group: 'ganzkoerper', type: 'time', setup: 'Springseil',
+    muscles: ['Waden', 'Ausdauer', 'Koordination'], settings: [],
+    steps: [
+      'Seillänge prüfen: Stehst du in der Mitte, reichen die Griffe etwa bis unter die Achseln.',
+      'Ellbogen nah am Körper halten und das Seil nur aus den Handgelenken drehen.',
+      'Klein und locker auf den Fußballen springen, die Knie bleiben leicht gebeugt.',
+      'Gleichmäßig atmen und das Tempo halten.'
+    ],
+    mistakes: ['Zu hoch springen.', 'Mit den ganzen Armen kreisen statt aus den Handgelenken.'],
+    tip: 'Verheddert sich das Seil, kurz ohne Seil auf der Stelle weiterspringen.'
+  },
+  {
+    id: 'thruster', name: 'Thruster (Kurzhanteln)', equipment: 'kurzhantel', group: 'ganzkoerper', pair: true, setup: 'Zwei Kurzhanteln',
+    muscles: ['Oberschenkel', 'Gesäß', 'Schultern', 'Trizeps'], settings: [],
+    steps: [
+      'Die Kurzhanteln auf Schulterhöhe halten, Füße schulterbreit.',
+      'Tief in die Kniebeuge gehen, Rücken gerade, Fersen am Boden.',
+      'Kraftvoll aufstehen und den Schwung nutzen, um die Hanteln in einer Bewegung über den Kopf zu drücken.',
+      'Die Hanteln zurück auf die Schultern führen und direkt in die nächste Kniebeuge gehen.'
+    ],
+    mistakes: ['Der Rücken rundet sich unten.', 'Erst aufstehen, dann drücken statt einer fließenden Bewegung.', 'Hohlkreuz beim Drücken.']
+  },
+  {
+    id: 'box_jumps', name: 'Box Jumps', equipment: 'box', group: 'beine', type: 'bodyweight', setup: 'Sprungbox',
+    muscles: ['Oberschenkel', 'Gesäß', 'Waden', 'Sprungkraft'], settings: ['Boxhöhe'],
+    steps: [
+      'Etwa eine Fußlänge vor der Box stehen, Füße hüftbreit.',
+      'Arme nach hinten schwingen und kurz in die Hocke gehen.',
+      'Explosiv abspringen und mit beiden Füßen ganz auf der Box landen, weich in den Knien.',
+      'Oben aufrichten und vorsichtig heruntersteigen.'
+    ],
+    mistakes: ['Nur mit den Fußspitzen auf der Kante landen.', 'Von der Box herunterspringen.', 'Die Knie knicken bei der Landung nach innen.'],
+    safety: 'Mit einer niedrigen Box anfangen und immer heruntersteigen. Das schont Knie und Achillessehne.'
+  },
+  {
+    id: 'kb_swing', name: 'Kettlebell-Swing', equipment: 'kettlebell', group: 'ganzkoerper', setup: 'Kettlebell',
+    muscles: ['Gesäß', 'Beinbeuger', 'Unterer Rücken', 'Rumpf'], settings: [],
+    steps: [
+      'Füße etwas breiter als schulterbreit, die Kettlebell steht ein Stück vor dir.',
+      'Mit geradem Rücken in der Hüfte nach vorne beugen und die Kugel mit beiden Händen greifen.',
+      'Die Kugel zwischen den Beinen nach hinten schwingen und dann die Hüfte kraftvoll nach vorne strecken.',
+      'Die Kugel schwingt bis auf Brusthöhe, die Arme führen nur. Oben Gesäß und Bauch fest anspannen.'
+    ],
+    mistakes: ['Die Kugel mit den Armen hochheben statt aus der Hüfte.', 'In die Kniebeuge gehen statt in der Hüfte zu beugen.', 'Der Rücken rundet sich.']
+  },
+  {
+    id: 'wall_balls', name: 'Medizinball an die Wand', equipment: 'medizinball', group: 'ganzkoerper', setup: 'Medizinball 3 oder 7 kg, freie Wand',
+    muscles: ['Oberschenkel', 'Gesäß', 'Schultern'], settings: [],
+    steps: [
+      'Etwa einen halben Meter vor der Wand stehen und den Ball vor der Brust halten.',
+      'In die Kniebeuge gehen, der Rücken bleibt gerade.',
+      'Aus den Beinen aufstehen und den Ball in einer Bewegung hoch an die Wand werfen, etwa drei Meter.',
+      'Den Ball fangen, abfedern und direkt in die nächste Kniebeuge gehen.'
+    ],
+    mistakes: ['Nur aus den Armen werfen.', 'Zu flache Kniebeuge.'],
+    safety: 'Vorher prüfen, ob die Wand und der Bereich darüber frei sind.'
+  },
+  {
+    id: 'renegade_rows', name: 'Renegade Rows', equipment: 'kurzhantel', group: 'ruecken', pair: true, perSide: true, setup: 'Zwei Kurzhanteln, am besten sechseckige',
+    muscles: ['Rücken', 'Rumpf', 'Schultern'], settings: [],
+    steps: [
+      'In die Liegestützposition gehen, die Hände an den Kurzhanteln, die Füße etwas breiter als hüftbreit.',
+      'Den Körper gerade halten, Bauch und Gesäß fest anspannen.',
+      'Eine Hantel zur Hüfte ziehen, ohne dass sich das Becken dreht.',
+      'Ablegen und die andere Seite ziehen.'
+    ],
+    mistakes: ['Das Becken kippt zur Seite.', 'Die Hüfte hängt durch.']
+  },
+  {
+    id: 'burpees', name: 'Burpees', equipment: 'koerper', group: 'ganzkoerper', type: 'bodyweight',
+    muscles: ['Ganzer Körper', 'Ausdauer'], settings: [],
+    steps: [
+      'Aus dem Stand in die Hocke gehen und die Hände vor die Füße setzen.',
+      'Die Beine nach hinten in die Liegestützposition springen.',
+      'Die Füße zurück zu den Händen springen.',
+      'Aufrichten und mit gestreckten Armen nach oben springen.'
+    ],
+    mistakes: ['Die Hüfte hängt in der Liegestützposition durch.', 'Harte Landung.'],
+    tip: 'Leichter geht es ohne Sprung oben und mit einzeln zurückgesetzten Beinen.'
   }
 ];
 

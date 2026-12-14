@@ -4,6 +4,13 @@
 
 const e = (ex, sets, min, max, rest) => ({ ex, sets, min, max, rest });
 
+// Zirkel: Stationen auf Zeit. work = Arbeit, switch = Wechsel zur nächsten Station, pause = Pause nach jeder Runde (Sekunden)
+export const CIRCUIT_DEFAULT = { work: 45, switch: 15, rounds: 4, pause: 120 };
+const ZIRKEL_DAY = {
+  id: 'zirkel', name: 'Zirkel', focus: 'ganzkoerper', circuit: { ...CIRCUIT_DEFAULT },
+  items: ['seilspringen', 'thruster', 'klimmzuege', 'box_jumps', 'liegestuetze', 'kb_swing', 'wall_balls', 'renegade_rows', 'burpees', 'beinheben'].map((ex) => ({ ex }))
+};
+
 export const BUILTIN_PLANS = [
   {
     id: 'ganzkoerper-kraft', builtin: true, name: 'Ganzkörper Kraft', weeks: 6, freq: '3–4× pro Woche',
@@ -74,6 +81,32 @@ export const BUILTIN_PLANS = [
     ]
   }
 ];
+
+const PPL = BUILTIN_PLANS.find((p) => p.id === 'ppl');
+BUILTIN_PLANS.push(
+  {
+    id: 'zirkel', builtin: true, name: 'Zirkel', weeks: 6, freq: '2–4× pro Woche',
+    goal: 'Kraftausdauer', description: '10 Stationen mit freien Übungen auf Zeit: 45 Sekunden Arbeit, 15 Sekunden Wechsel, 4 Runden. Mit Aufwärmen und Dehnen etwa eine Stunde.',
+    days: [ZIRKEL_DAY]
+  },
+  {
+    id: 'push-pull-zirkel', builtin: true, name: 'Push-Pull-Zirkel', weeks: 6, freq: '3–6× pro Woche',
+    goal: 'Muskelaufbau und Kondition', description: 'Push, Pull und Zirkel im Wechsel. Push und Pull wie bei Push/Pull/Beine, der Zirkel bringt Beine und Kondition.',
+    days: [PPL.days[0], PPL.days[1], ZIRKEL_DAY]
+  }
+);
+
+export const isCircuitDay = (day) => !!day?.circuit;
+export const hasCircuit = (plan) => plan.days.some(isCircuitDay);
+export function circuitSeconds(c, n) {
+  return c.rounds * (n * c.work + Math.max(0, n - 1) * c.switch) + Math.max(0, c.rounds - 1) * c.pause;
+}
+// Ungefähre Dauer eines Trainingstages in Minuten (ohne Aufwärmen und Dehnen)
+export function estimateDayMinutes(day) {
+  if (day.circuit) return Math.max(5, Math.round(circuitSeconds(day.circuit, day.items.length) / 60));
+  const sec = day.items.reduce((s, it) => s + it.sets * (45 + (it.rest || 90)), 0);
+  return Math.max(15, Math.round(sec / 60 / 5) * 5);
+}
 
 // Reihenfolge für neue Trainingsreize: nach Ablauf schlägt die App den nächsten Plan vor.
 export const ROTATION = ['ganzkoerper-kraft', 'ppl', 'ok-uk', 'pushpull-volumen'];
