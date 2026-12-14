@@ -30,7 +30,10 @@ async function loadConfig() {
 async function start() {
   render(<App />, document.getElementById('app'));
   const params = new URLSearchParams(location.search);
-  const config = params.has('demo') ? null : await loadConfig();
+  // Gespeicherte Einstellungen sofort nutzen und nur im Hintergrund auffrischen; nur beim allerersten Start auf das Netz warten
+  const stored = params.has('demo') ? null : storedConfig();
+  if (stored) loadConfig();
+  const config = params.has('demo') ? null : stored || await loadConfig();
   if (config) {
     const { createFirebaseStore } = await import('./lib/store-firebase.js');
     boot(createFirebaseStore(config, { onWriteError: (err) => { console.error(err); toast('Speichern hat nicht geklappt. Bitte prüfe deine Verbindung.'); } }));

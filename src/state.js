@@ -20,9 +20,11 @@ const listeners = new Set();
 let version = 0;
 export const getState = () => state;
 export function setState(patch) {
-  state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
+  const next = typeof patch === 'function' ? patch(state) : patch;
+  state = { ...state, ...next };
   version += 1;
   listeners.forEach((l) => l());
+  if (next && SNAP_KEYS.some((k) => k in next)) scheduleSnapshot();
 }
 export function useAppState() {
   const [, force] = useState(0);
@@ -52,35 +54,98 @@ function persistWorkout(w) {
 function loadWorkout() { try { const raw = localStorage.getItem(wKey()); return raw ? JSON.parse(raw) : null; } catch { return null; } }
 function setWorkout(w) { persistWorkout(w); setState({ workout: w }); }
 
+// ---------- Letzter Stand auf dem Handy, damit die App sofort startet ----------
+const SNAP_KEY = 'feni.snapshot';
+const SNAP_KEYS = ['access', 'profile', 'sessions', 'plans', 'members'];
+function readSnapshot() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
+    return s && s.v === 1 && s.user && s.user.uid && s.profile ? s : null;
+  } catch { return null; }
+}
+function clearSnapshot() { try { localStorage.removeItem(SNAP_KEY); } catch { /* egal */ } }
+function writeSnapshot() {
+  if (state.mode !== 'firebase' || state.boot !== 'app' || !state.user || !state.profile) return;
+  const { user, access, profile, sessions, plans, members } = state;
+  const snap = { v: 1, user, access, profile, sessions, plans, members, savedAt: Date.now() };
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch {
+    // Speicher voll: dann nur die letzten Monate merken
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify({ ...snap, sessions: sessions.filter((s) => s.startedAt >= Date.now() - 120 * DAY) })); } catch { clearSnapshot(); }
+  }
+}
+let snapTimer = null;
+function scheduleSnapshot() { clearTimeout(snapTimer); snapTimer = setTimeout(writeSnapshot, 400); }
+
 // ---------- Start & Anmeldung ----------
 export function boot(store) {
   setState({ store, mode: store.mode });
+  const snap = store.mode === 'firebase' ? readSnapshot() : null;
+  if (snap) {
+    // Sofort mit dem zuletzt gespeicherten Stand starten; Anmeldung und Daten werden im Hintergrund aufgefrischt
+    store.assumeUser(snap.user.uid);
+    setState({ user: snap.user });
+    setState({
+      access: snap.access, profile: snap.profile, sessions: snap.sessions || [], plans: snap.plans || [], members: snap.members || [],
+      workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }]
+    });
+  }
   store.onAuth(async (user) => {
-    if (!user) { setState({ boot: 'auth', authView: 'login', user: null, profile: null }); return; }
+    if (!user) { clearSnapshot(); setState({ boot: 'auth', authView: 'login', user: null, profile: null }); return; }
+    if (snap && state.boot === 'app' && state.user && state.user.uid === user.uid && user.emailVerified) {
+      setState({ user });
+      await refreshInBackground();
+      return;
+    }
+    if (snap && state.user && state.user.uid !== user.uid) clearSnapshot();
     setState({ user });
     if (!user.emailVerified) { setState({ boot: 'auth', authView: 'verify' }); return; }
     await enterApp();
   });
 }
 
+// Zugang und Daten gleichzeitig laden statt nacheinander
+async function loadEverything(store) {
+  const data = Promise.all([
+    store.loadProfile(),
+    store.listMySessions(Date.now() - 400 * DAY),
+    store.listPlans().catch(() => []),
+    store.listMembers().catch(() => [])
+  ]);
+  data.catch(() => { /* ohne Freischaltung dürfen die Daten nicht gelesen werden */ });
+  const access = await store.getAccess();
+  if (access.status !== 'member') return { access };
+  const [profile, sessions, plans, members] = await data;
+  return { access, profile, sessions, plans, members };
+}
+
 export async function enterApp() {
   const { store } = state;
   setState({ boot: 'loading' });
   try {
-    const access = await store.getAccess();
+    const { access, profile, sessions, plans, members } = await loadEverything(store);
     setState({ access });
     if (access.status === 'setup') { setState({ boot: 'auth', authView: 'setup' }); return; }
     if (access.status === 'denied') { setState({ boot: 'auth', authView: 'denied' }); return; }
-    const [profile, sessions, plans, members] = await Promise.all([
-      store.loadProfile(),
-      store.listMySessions(Date.now() - 400 * DAY),
-      store.listPlans().catch(() => []),
-      store.listMembers().catch(() => [])
-    ]);
     setState({ profile, sessions, plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
   } catch (err) {
     console.error(err);
     setState({ boot: 'auth', authView: 'error', error: store.errorText(err) });
+  }
+}
+
+async function refreshInBackground() {
+  const { store } = state;
+  try {
+    const { access, profile, sessions, plans, members } = await loadEverything(store);
+    if (state.boot !== 'app') return;
+    if (access.status !== 'member') {
+      clearSnapshot();
+      setState({ access, boot: 'auth', authView: access.status === 'setup' ? 'setup' : 'denied' });
+      return;
+    }
+    setState({ access, profile, sessions, plans, members });
+  } catch (err) {
+    console.error(err); // ohne Netz bleibt der gespeicherte Stand stehen
   }
 }
 

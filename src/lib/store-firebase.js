@@ -1,7 +1,8 @@
 // Datenschicht mit Firebase (Anmeldung + Firestore mit Offline-Speicher)
 import { initializeApp } from 'firebase/app';
 import {
-  getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile,
+  initializeAuth, indexedDBLocalPersistence, browserLocalPersistence,
+  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile,
   sendEmailVerification, sendPasswordResetEmail, signOut, reload, connectAuthEmulator
 } from 'firebase/auth';
 import {
@@ -34,7 +35,8 @@ const toUser = (u) => u && { uid: u.uid, email: (u.email || '').toLowerCase(), n
 export function createFirebaseStore(config, { onWriteError } = {}) {
   const { emulator, ...firebaseConfig } = config;
   const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
+  // Nur E-Mail und Passwort: ohne den Baustein für Google-Konten, der beim Start zusätzliche Dateien von Google lädt
+  const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
   auth.languageCode = 'de';
   let db;
   try {
@@ -53,6 +55,9 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
     return Promise.race([promise, new Promise((r) => setTimeout(r, 1500))]);
   }
   const me = () => auth.currentUser;
+  // Beim Start mit dem gespeicherten Stand ist die Anmeldung noch nicht fertig geprüft: bis dahin gilt der zuletzt angemeldete Nutzer
+  let assumedUid = null;
+  const myUid = () => auth.currentUser?.uid || assumedUid;
   const sessionsCol = (uid) => collection(db, 'users', uid, 'sessions');
   const withId = (d) => ({ id: d.id, ...d.data() });
 
@@ -61,6 +66,7 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
     errorText,
 
     onAuth(cb) { return onAuthStateChanged(auth, (u) => cb(toUser(u))); },
+    assumeUser(uid) { assumedUid = uid; },
     async signIn(email, password) { await signInWithEmailAndPassword(auth, email.trim(), password); },
     async signUp(name, email, password) {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
@@ -80,17 +86,21 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
 
     // Zugang: Gibt es schon eine Gruppe? Ist die eigene E-Mail freigeschaltet?
     async getAccess() {
-      const meta = await getDoc(doc(db, 'config', 'meta'));
+      const readGroup = () => getDoc(doc(db, 'config', 'group')).then((g) => ({ g }), (err) => ({ err }));
+      const [meta, first] = await Promise.all([getDoc(doc(db, 'config', 'meta')), readGroup()]);
       if (!meta.exists()) return { status: 'setup' };
-      try {
-        const g = await getDoc(doc(db, 'config', 'group'));
-        const group = g.data();
-        const email = (me().email || '').toLowerCase();
-        return { status: 'member', group, isAdmin: (group.admins || []).includes(email) };
-      } catch (err) {
-        if (err.code === 'permission-denied') return { status: 'denied' };
-        throw err;
+      let res = first;
+      if (res.err && res.err.code === 'permission-denied' && me()) {
+        // Nach dem Bestätigen der E-Mail kann die Anmeldung noch den alten Stand haben: frisch holen und noch einmal prüfen
+        try { await me().getIdToken(true); res = await readGroup(); } catch { /* ohne Netz bleibt es beim ersten Ergebnis */ }
       }
+      if (res.err) {
+        if (res.err.code === 'permission-denied') return { status: 'denied' };
+        throw res.err;
+      }
+      const group = res.g.data();
+      const email = (me().email || '').toLowerCase();
+      return { status: 'member', group, isAdmin: (group.admins || []).includes(email) };
     },
     async createGroup(name) {
       const email = (me().email || '').toLowerCase();
@@ -112,13 +122,13 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
       await setDoc(ref, fresh);
       return { uid: u.uid, ...fresh };
     },
-    saveProfile(patch) { return fire(setDoc(doc(db, 'users', me().uid), patch, { merge: true })); },
+    saveProfile(patch) { return fire(setDoc(doc(db, 'users', myUid()), patch, { merge: true })); },
     async listMembers() {
       const snap = await getDocs(collection(db, 'users'));
       return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
     },
 
-    async listMySessions(sinceTs) { return this.listSessionsOf(me().uid, sinceTs); },
+    async listMySessions(sinceTs) { return this.listSessionsOf(myUid(), sinceTs); },
     async listSessionsOf(uid, sinceTs) {
       const q = query(sessionsCol(uid), where('startedAt', '>=', sinceTs), orderBy('startedAt', 'desc'), limit(500));
       const snap = await getDocs(q);
@@ -126,12 +136,12 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
     },
     saveSession(session) {
       const { id, ...data } = session;
-      return fire(setDoc(doc(db, 'users', me().uid, 'sessions', id), data));
+      return fire(setDoc(doc(db, 'users', myUid(), 'sessions', id), data));
     },
-    deleteSession(id) { return fire(deleteDoc(doc(db, 'users', me().uid, 'sessions', id))); },
+    deleteSession(id) { return fire(deleteDoc(doc(db, 'users', myUid(), 'sessions', id))); },
 
     async listPlans() {
-      const uidMe = me().uid;
+      const uidMe = myUid();
       const [shared, own] = await Promise.all([
         getDocs(query(collection(db, 'plans'), where('visibility', '==', 'all'))),
         getDocs(query(collection(db, 'plans'), where('ownerUid', '==', uidMe)))
@@ -142,7 +152,7 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
     },
     savePlan(plan) {
       const { id, ...data } = plan;
-      return fire(setDoc(doc(db, 'plans', id), { ...data, ownerUid: me().uid, updatedAt: Date.now() }));
+      return fire(setDoc(doc(db, 'plans', id), { ...data, ownerUid: myUid(), updatedAt: Date.now() }));
     },
     deletePlan(id) { return fire(deleteDoc(doc(db, 'plans', id))); }
   };
