@@ -79,6 +79,34 @@ export const BUILTIN_PLANS = [
         e('rdl_kh', 3, 10, 12, 90), e('beinbeuger', 3, 12, 15, 60), e('kh_curls', 3, 12, 15, 45), e('beinheben', 3, 12, 15, 45)
       ] }
     ]
+  },
+  {
+    id: 'bauch-beine-po', builtin: true, name: 'Bauch, Beine, Po', weeks: 6, freq: '2–4× pro Woche',
+    goal: 'Straffen und Formen', description: 'Der Klassiker für Frauen: zwei Tage im Wechsel für Po, Beine und Bauch. Hip Thrust, Kniebeugen und Ausfallschritte formen Po und Beine, zum Schluss kommt der Bauch dran.',
+    days: [
+      { id: 'a', name: 'Bauch, Beine, Po A', focus: 'unterkoerper', items: [
+        e('hip_thrust', 4, 10, 12, 90), e('goblet_squat', 3, 10, 12, 90), e('rdl_kh', 3, 10, 12, 90),
+        e('ausfallschritte', 3, 10, 12, 60), e('kickbacks', 3, 15, 20, 45), e('crunches', 3, 15, 20, 45), e('plank', 3, 30, 45, 45)
+      ] },
+      { id: 'b', name: 'Bauch, Beine, Po B', focus: 'unterkoerper', items: [
+        e('beinpresse', 4, 12, 15, 90), e('sumo_squat', 3, 12, 15, 75), e('split_squat', 3, 8, 12, 75),
+        e('beinbeuger', 3, 12, 15, 60), e('kb_swing', 3, 15, 20, 60), e('seitstuetz', 3, 20, 40, 45), e('russian_twists', 3, 16, 20, 45)
+      ] }
+    ]
+  },
+  {
+    id: 'ganzkoerper-straffen', builtin: true, name: 'Ganzkörper Straffen', weeks: 6, freq: '2–3× pro Woche',
+    goal: 'Straffen und Kraft', description: 'Für Frauen, die den ganzen Körper trainieren möchten: zwei Ganzkörper-Tage im Wechsel mit 10 bis 15 Wiederholungen. Schwerpunkt Po und Beine, dazu Rücken, Schultern, Arme und Bauch.',
+    days: [
+      { id: 'a', name: 'Ganzkörper A', focus: 'ganzkoerper', items: [
+        e('goblet_squat', 3, 10, 12, 90), e('latzug_breit', 3, 10, 12, 75), e('hip_thrust', 3, 10, 12, 90),
+        e('kh_schulterdruecken', 3, 10, 12, 75), e('rudermaschine', 3, 12, 15, 60), e('trizeps_seil', 3, 12, 15, 45), e('plank', 3, 30, 45, 45)
+      ] },
+      { id: 'b', name: 'Ganzkörper B', focus: 'ganzkoerper', items: [
+        e('beinpresse', 3, 12, 15, 90), e('kh_bankdruecken', 3, 10, 12, 75), e('rdl_kh', 3, 10, 12, 90),
+        e('kh_rudern', 3, 10, 12, 60), e('seitheben', 3, 12, 15, 45), e('kh_curls', 3, 12, 15, 45), e('crunches', 3, 15, 20, 45)
+      ] }
+    ]
   }
 ];
 
@@ -118,10 +146,13 @@ export function estimateDayMinutes(day) {
 
 // Reihenfolge für neue Trainingsreize: nach Ablauf schlägt die App den nächsten Plan vor.
 export const ROTATION = ['ganzkoerper-kraft', 'ppl', 'ok-uk', 'pushpull-volumen'];
+// Die beiden Pläne für Frauen wechseln sich untereinander ab
+const ROTATION_FRAUEN = ['bauch-beine-po', 'ganzkoerper-straffen'];
 
 export const MAX_WEEKS = 6;
 
 export function suggestNextPlanId(currentId) {
-  const i = ROTATION.indexOf(currentId);
-  return ROTATION[(i + 1) % ROTATION.length];
+  const list = ROTATION_FRAUEN.includes(currentId) ? ROTATION_FRAUEN : ROTATION;
+  const i = list.indexOf(currentId);
+  return list[(i + 1) % list.length];
 }

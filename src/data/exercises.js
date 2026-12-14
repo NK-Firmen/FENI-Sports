@@ -274,6 +274,17 @@ export const EXERCISES = [
     mistakes: ['Fersen heben ab.', 'Knie fallen nach innen.']
   },
   {
+    id: 'sumo_squat', name: 'Sumo-Kniebeuge (Kurzhantel)', equipment: 'kurzhantel', group: 'beine', setup: 'eine Hantel zwischen den Beinen',
+    muscles: ['Oberschenkel innen', 'Gesäß', 'Oberschenkel vorne'], settings: [],
+    steps: [
+      'Deutlich breiter als schulterbreit stehen, die Fußspitzen zeigen schräg nach außen.',
+      'Eine Hantel senkrecht am oberen Ende greifen und mit gestreckten Armen zwischen den Beinen hängen lassen.',
+      'Mit geradem Rücken tief in die Hocke gehen, die Knie zeigen in Richtung der Fußspitzen.',
+      'Über die Fersen hochdrücken und oben das Gesäß anspannen.'
+    ],
+    mistakes: ['Knie fallen nach innen.', 'Der Rücken rundet sich unten.']
+  },
+  {
     id: 'split_squat', name: 'Bulgarische Split Squats', equipment: 'kurzhantel', group: 'beine', setup: 'hinterer Fuß auf der Bank', pair: true, perSide: true,
     muscles: ['Oberschenkel vorne', 'Gesäß'], settings: [],
     steps: [
@@ -509,6 +520,42 @@ export const EXERCISES = [
       'Position halten.'
     ],
     mistakes: ['Hüfte hängt durch.', 'Po zu hoch.']
+  },
+  {
+    id: 'seitstuetz', name: 'Seitstütz', equipment: 'koerper', group: 'rumpf', type: 'time', perSide: true, setup: 'auf der Matte',
+    muscles: ['Seitliche Bauchmuskeln', 'Rumpf', 'Gesäß'], settings: [],
+    steps: [
+      'Auf die Seite legen, der Ellbogen steht genau unter der Schulter.',
+      'Die Beine liegen gestreckt übereinander.',
+      'Die Hüfte anheben, bis Kopf, Hüfte und Füße eine Linie bilden.',
+      'Position halten, dann die Seite wechseln.'
+    ],
+    mistakes: ['Die Hüfte sinkt ab.', 'Die Schulter rutscht Richtung Ohr.'],
+    tip: 'Zu schwer? Die Knie anwinkeln und auf dem Boden lassen.'
+  },
+  {
+    id: 'crunches', name: 'Crunches', equipment: 'koerper', group: 'rumpf', type: 'bodyweight', setup: 'auf der Matte',
+    muscles: ['Gerader Bauch'], settings: [],
+    steps: [
+      'Auf den Rücken legen, die Beine anwinkeln, die Füße stehen hüftbreit.',
+      'Die Hände locker an die Schläfen legen oder vor der Brust kreuzen.',
+      'Den Bauch anspannen und Kopf und Schultern langsam vom Boden einrollen.',
+      'Oben kurz halten und langsam zurückrollen, ohne ganz abzulegen.'
+    ],
+    mistakes: ['Mit den Händen am Kopf ziehen.', 'Mit Schwung hochkommen.'],
+    tip: 'Zu leicht? Eine Hantelscheibe vor der Brust halten.'
+  },
+  {
+    id: 'kickbacks', name: 'Kickbacks im Vierfüßlerstand', equipment: 'koerper', group: 'beine', type: 'bodyweight', perSide: true, setup: 'auf der Matte',
+    muscles: ['Gesäß', 'Beinbeuger'], settings: [],
+    steps: [
+      'In den Vierfüßlerstand gehen, die Hände unter den Schultern, die Knie unter der Hüfte.',
+      'Ein Bein angewinkelt lassen und die Fußsohle Richtung Decke drücken.',
+      'Oben das Gesäß fest anspannen, der Rücken bleibt gerade.',
+      'Langsam zurück, ohne das Knie abzulegen. Erst alle Wiederholungen, dann Seite wechseln.'
+    ],
+    mistakes: ['Hohlkreuz, weil das Bein zu hoch geht.', 'Mit Schwung arbeiten.'],
+    tip: 'Zu leicht? Eine kleine Kurzhantel in die Kniekehle klemmen.'
   },
   // ---------- Medizinball & Band ----------
   {
