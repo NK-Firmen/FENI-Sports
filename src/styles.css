@@ -226,6 +226,11 @@ textarea.input { padding: 12px 14px; min-height: 96px; resize: vertical; }
 .banner { background: var(--raised); border: 1px solid var(--line-strong); border-radius: 14px; padding: 10px 14px; font-size: 14px; color: var(--text-2); }
 .placeholder-photo { height: 120px; border-radius: 18px; border: 1px dashed var(--line-strong); background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text-2); font-size: 14px; margin: 0; }
 .photo { width: 100%; height: 200px; object-fit: cover; border-radius: 18px; display: block; }
+/* Bilder aus dem Netz (meist Zeichnungen auf weißem Grund): ganz zeigen, auf hellem Feld */
+.ex-figure { margin: 0; }
+.ex-figure .ex-img { width: 100%; height: 220px; object-fit: contain; background: #fff; border-radius: 18px; display: block; }
+.ex-figure figcaption { font-size: 11px; color: var(--text-3, #8b8e98); margin-top: 6px; line-height: 1.35; }
+.ex-figure figcaption a { color: inherit; text-decoration: underline; }
 .steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.45; padding: 4px 0; }
 .step-no { width: 24px; height: 24px; border-radius: 50%; background: var(--red); color: #fff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; margin-top: 1px; }
 .empty { text-align: center; color: var(--text-2); padding: 24px 12px; font-size: 15px; }

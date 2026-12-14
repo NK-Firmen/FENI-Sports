@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { useAppState, back, saveGeraet, toast } from '../state.js';
 import { TopBar } from '../components/ui.jsx';
-import { IconCamera, IconEdit } from '../components/Icons.jsx';
+import { IconEdit } from '../components/Icons.jsx';
 import { exById, exInc, exSubtitle, DEFAULT_INC, exType } from '../data/exercises.js';
+import { exImage } from '../data/images.js';
 import { computeBests, lastPerformance, fmtBest, fmtSetShort, relDay, parseNum, fmtNum } from '../lib/calc.js';
 
 export function ExerciseDetail({ id }) {
@@ -15,6 +16,7 @@ export function ExerciseDetail({ id }) {
   const best = computeBests(sessions)[id];
   const last = lastPerformance(id, sessions);
   const isWeight = exType(ex) === 'weight';
+  const img = exImage(id);
 
   const save = async () => {
     const n = parseNum(inc);
@@ -26,12 +28,14 @@ export function ExerciseDetail({ id }) {
   return (
     <main class="screen">
       <TopBar title="Anleitung" onBack={back} />
-      {ex.photo ? <img class="photo mt-12" src={ex.photo} alt={`Foto: ${ex.name}`} /> : (
-        <figure class="placeholder-photo mt-12" aria-label={`Platz für ein Foto: ${ex.name}`}>
-          <IconCamera size={28} color="var(--text-2)" />
-          <span>Foto vom Gerät folgt</span>
+      {ex.photo ? <img class="photo mt-12" src={ex.photo} alt={`Foto: ${ex.name}`} /> : img ? (
+        <figure class="ex-figure mt-12">
+          <img class="ex-img" src={img.src} width={img.w} height={img.h} alt={`Bild: ${ex.name}`} loading="lazy" />
+          <figcaption>
+            Bild: {img.author ? `${img.author}, ` : ''}<a href={img.source} target="_blank" rel="noopener noreferrer">{img.sourceName}</a>, <a href={img.licenseUrl} target="_blank" rel="noopener noreferrer">{img.license}</a>
+          </figcaption>
         </figure>
-      )}
+      ) : null}
       <h1 class="display display-m mt-12" style={{ fontSize: '34px' }}>{ex.name}</h1>
       <p class="muted mt-4" style={{ fontSize: '14px' }}>{exSubtitle(ex)}</p>
       <div class="chips mt-8">
