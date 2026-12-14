@@ -1,0 +1,149 @@
+// Datenschicht mit Firebase (Anmeldung + Firestore mit Offline-Speicher)
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile,
+  sendEmailVerification, sendPasswordResetEmail, signOut, reload, connectAuthEmulator
+} from 'firebase/auth';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy, limit,
+  writeBatch, serverTimestamp, connectFirestoreEmulator
+} from 'firebase/firestore';
+
+const AUTH_ERRORS = {
+  'auth/invalid-email': 'Die E-Mail-Adresse ist ungültig.',
+  'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht.',
+  'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.',
+  'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.',
+  'auth/invalid-login-credentials': 'E-Mail oder Passwort stimmt nicht.',
+  'auth/email-already-in-use': 'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',
+  'auth/weak-password': 'Das Passwort braucht mindestens 6 Zeichen.',
+  'auth/missing-password': 'Bitte gib ein Passwort ein.',
+  'auth/too-many-requests': 'Zu viele Versuche. Bitte warte kurz.',
+  'auth/network-request-failed': 'Keine Verbindung. Prüfe dein Internet.',
+  'permission-denied': 'Dafür fehlt dir die Berechtigung.',
+  unavailable: 'Gerade keine Verbindung. Die Daten werden später übertragen.'
+};
+export function errorText(err) {
+  const code = err && (err.code || err.message);
+  return AUTH_ERRORS[code] || 'Da ist etwas schiefgelaufen. Bitte versuch es noch einmal.';
+}
+
+const toUser = (u) => u && { uid: u.uid, email: (u.email || '').toLowerCase(), name: u.displayName || '', emailVerified: !!u.emailVerified };
+
+export function createFirebaseStore(config, { onWriteError } = {}) {
+  const { emulator, ...firebaseConfig } = config;
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  auth.languageCode = 'de';
+  let db;
+  try {
+    db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch (e) {
+    db = initializeFirestore(app, { localCache: memoryLocalCache() });
+  }
+  if (emulator) {
+    connectAuthEmulator(auth, `http://${emulator}:9099`, { disableWarnings: true });
+    connectFirestoreEmulator(db, emulator, 8080);
+  }
+
+  // Schreiben wartet nicht auf den Server: offline landet alles im Speicher auf dem Handy und wird später übertragen.
+  function fire(promise) {
+    promise.catch((err) => onWriteError && onWriteError(err));
+    return Promise.race([promise, new Promise((r) => setTimeout(r, 1500))]);
+  }
+  const me = () => auth.currentUser;
+  const sessionsCol = (uid) => collection(db, 'users', uid, 'sessions');
+  const withId = (d) => ({ id: d.id, ...d.data() });
+
+  return {
+    mode: 'firebase',
+    errorText,
+
+    onAuth(cb) { return onAuthStateChanged(auth, (u) => cb(toUser(u))); },
+    async signIn(email, password) { await signInWithEmailAndPassword(auth, email.trim(), password); },
+    async signUp(name, email, password) {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      await updateProfile(cred.user, { displayName: name.trim() });
+      await sendEmailVerification(cred.user);
+      return toUser(auth.currentUser);
+    },
+    async resendVerification() { if (me()) await sendEmailVerification(me()); },
+    async refreshUser() {
+      if (!me()) return null;
+      await reload(me());
+      await me().getIdToken(true);
+      return toUser(auth.currentUser);
+    },
+    async resetPassword(email) { await sendPasswordResetEmail(auth, email.trim()); },
+    async signOut() { await signOut(auth); },
+
+    // Zugang: Gibt es schon eine Gruppe? Ist die eigene E-Mail freigeschaltet?
+    async getAccess() {
+      const meta = await getDoc(doc(db, 'config', 'meta'));
+      if (!meta.exists()) return { status: 'setup' };
+      try {
+        const g = await getDoc(doc(db, 'config', 'group'));
+        const group = g.data();
+        const email = (me().email || '').toLowerCase();
+        return { status: 'member', group, isAdmin: (group.admins || []).includes(email) };
+      } catch (err) {
+        if (err.code === 'permission-denied') return { status: 'denied' };
+        throw err;
+      }
+    },
+    async createGroup(name) {
+      const email = (me().email || '').toLowerCase();
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'config', 'group'), { name: name || 'FENI Sports', emails: [email], admins: [email], createdAt: serverTimestamp() });
+      batch.set(doc(db, 'config', 'meta'), { createdAt: serverTimestamp() });
+      await batch.commit();
+    },
+    async updateGroupEmails(emails) {
+      await updateDoc(doc(db, 'config', 'group'), { emails: [...new Set(emails.map((x) => x.trim().toLowerCase()).filter(Boolean))] });
+    },
+
+    async loadProfile() {
+      const u = me();
+      const ref = doc(db, 'users', u.uid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) return { uid: u.uid, ...snap.data() };
+      const fresh = { name: u.displayName || u.email.split('@')[0], email: (u.email || '').toLowerCase(), createdAt: Date.now(), currentPlan: null, geraete: {}, bests: {}, prefs: { sound: true } };
+      await setDoc(ref, fresh);
+      return { uid: u.uid, ...fresh };
+    },
+    saveProfile(patch) { return fire(setDoc(doc(db, 'users', me().uid), patch, { merge: true })); },
+    async listMembers() {
+      const snap = await getDocs(collection(db, 'users'));
+      return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+    },
+
+    async listMySessions(sinceTs) { return this.listSessionsOf(me().uid, sinceTs); },
+    async listSessionsOf(uid, sinceTs) {
+      const q = query(sessionsCol(uid), where('startedAt', '>=', sinceTs), orderBy('startedAt', 'desc'), limit(500));
+      const snap = await getDocs(q);
+      return snap.docs.map(withId);
+    },
+    saveSession(session) {
+      const { id, ...data } = session;
+      return fire(setDoc(doc(db, 'users', me().uid, 'sessions', id), data));
+    },
+    deleteSession(id) { return fire(deleteDoc(doc(db, 'users', me().uid, 'sessions', id))); },
+
+    async listPlans() {
+      const uidMe = me().uid;
+      const [shared, own] = await Promise.all([
+        getDocs(query(collection(db, 'plans'), where('visibility', '==', 'all'))),
+        getDocs(query(collection(db, 'plans'), where('ownerUid', '==', uidMe)))
+      ]);
+      const map = new Map();
+      [...shared.docs, ...own.docs].forEach((d) => map.set(d.id, withId(d)));
+      return [...map.values()];
+    },
+    savePlan(plan) {
+      const { id, ...data } = plan;
+      return fire(setDoc(doc(db, 'plans', id), { ...data, ownerUid: me().uid, updatedAt: Date.now() }));
+    },
+    deletePlan(id) { return fire(deleteDoc(doc(db, 'plans', id))); }
+  };
+}

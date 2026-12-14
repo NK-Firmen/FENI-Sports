@@ -1,0 +1,574 @@
+// Übungen für die Geräte im Studio.
+// type: 'weight' (Gewicht × Wiederholungen), 'bodyweight' (Wiederholungen, optional Zusatzgewicht), 'time' (Sekunden)
+// pair: Gewicht wird je Kurzhantel eingetragen (für das Volumen doppelt gezählt)
+// perSide: Wiederholungen je Seite
+// inc: Gewichtsschritt in kg für den Hinweis zur Gewichtserhöhung (0 = Steigerung über Wiederholungen)
+// settings: Einstellungen am Gerät, die jede Person für sich speichern kann
+
+export const EQUIPMENT = {
+  langhantel: 'Langhantel',
+  sz: 'SZ-Stange',
+  kurzhantel: 'Kurzhanteln',
+  maschine: 'Maschine',
+  kabel: 'Latzug',
+  koerper: 'Körpergewicht',
+  medizinball: 'Medizinball',
+  band: 'Band'
+};
+
+export const GROUPS = [
+  { id: 'brust', name: 'Brust' },
+  { id: 'ruecken', name: 'Rücken' },
+  { id: 'schultern', name: 'Schultern' },
+  { id: 'arme', name: 'Arme' },
+  { id: 'beine', name: 'Beine' },
+  { id: 'rumpf', name: 'Bauch & Rumpf' }
+];
+
+export const DEFAULT_INC = { langhantel: 2, sz: 2, kurzhantel: 2.5, maschine: 5, kabel: 5, koerper: 2.5, medizinball: 0, band: 0 };
+
+const SPOTTER = 'Schwere Sätze nur mit Partner als Spotter oder mit Sicherheitsablage.';
+
+export const EXERCISES = [
+  // ---------- Langhantel ----------
+  {
+    id: 'bankdruecken', name: 'Bankdrücken', equipment: 'langhantel', group: 'brust', setup: 'Hantelbank flach',
+    muscles: ['Brust', 'Vordere Schulter', 'Trizeps'], settings: ['Ablage', 'Sicherheitsablage'],
+    steps: [
+      'Leg dich so auf die Bank, dass deine Augen unter der Stange sind. Füße fest auf den Boden.',
+      'Schulterblätter zusammen- und nach unten ziehen, die Brust bleibt oben.',
+      'Etwas breiter als schulterbreit greifen und die Stange aus der Ablage heben.',
+      'Kontrolliert zur unteren Brust senken, kurz berühren und kraftvoll hochdrücken.'
+    ],
+    mistakes: ['Ellbogen 90° vom Körper abgespreizt, besser 45 bis 70°.', 'Po hebt von der Bank ab.', 'Stange federt von der Brust ab.'],
+    safety: SPOTTER
+  },
+  {
+    id: 'schraegbank_lh', name: 'Schrägbankdrücken (Langhantel)', equipment: 'langhantel', group: 'brust', setup: 'Hantelbank 30–45°',
+    muscles: ['Obere Brust', 'Vordere Schulter', 'Trizeps'], settings: ['Lehne', 'Ablage'],
+    steps: [
+      'Lehne auf 30 bis 45 Grad stellen.',
+      'Schulterblätter zurück und nach unten ziehen, Füße fest auf den Boden.',
+      'Stange zur oberen Brust senken, die Unterarme bleiben senkrecht.',
+      'Gerade nach oben drücken, ohne die Ellbogen ganz zu blockieren.'
+    ],
+    mistakes: ['Lehne zu steil, dann arbeitet vor allem die Schulter.', 'Stange zu weit unten absetzen.'],
+    safety: SPOTTER
+  },
+  {
+    id: 'kniebeuge', name: 'Kniebeuge', equipment: 'langhantel', group: 'beine', setup: 'Kniebeugenständer',
+    muscles: ['Oberschenkel vorne', 'Gesäß', 'Rücken'], settings: ['Ablage', 'Sicherheitsablage'],
+    steps: [
+      'Stange auf Höhe der oberen Brust einhängen, darunter gehen und auf den oberen Rücken legen.',
+      'Schulterbreit stehen, Fußspitzen leicht nach außen.',
+      'Hüfte nach hinten und unten, die Knie folgen den Fußspitzen, der Rücken bleibt gerade.',
+      'Mindestens bis die Oberschenkel waagerecht sind, dann kraftvoll hochdrücken.'
+    ],
+    mistakes: ['Knie fallen nach innen.', 'Fersen heben ab.', 'Runder Rücken am tiefsten Punkt.'],
+    safety: 'Sicherheitsablage knapp unter deiner tiefsten Position einstellen.'
+  },
+  {
+    id: 'kreuzheben', name: 'Kreuzheben', equipment: 'langhantel', group: 'ruecken', setup: 'vom Boden',
+    muscles: ['Rücken', 'Gesäß', 'Beinbeuger'], settings: [],
+    steps: [
+      'Hüftbreit stehen, die Stange ist über der Fußmitte.',
+      'Schulterbreit greifen, Schienbeine an die Stange, Rücken gerade, Brust raus.',
+      'Bauch fest anspannen und die Stange dicht am Körper hochziehen, bis du aufrecht stehst.',
+      'Kontrolliert in umgekehrter Reihenfolge absetzen.'
+    ],
+    mistakes: ['Runder Rücken beim Anheben.', 'Die Stange entfernt sich vom Körper.', 'Hüfte schießt zuerst hoch.'],
+    safety: 'Lieber eine Wiederholung weniger als eine mit rundem Rücken.'
+  },
+  {
+    id: 'rdl_lh', name: 'Rumänisches Kreuzheben (Langhantel)', equipment: 'langhantel', group: 'beine', setup: 'im Stehen',
+    muscles: ['Beinbeuger', 'Gesäß', 'Unterer Rücken'], settings: [],
+    steps: [
+      'Aufrecht stehen, die Stange schulterbreit vor den Oberschenkeln.',
+      'Knie leicht gebeugt lassen und die Hüfte weit nach hinten schieben.',
+      'Stange dicht an den Beinen bis knapp unter die Knie senken, bis du hinten in den Oberschenkeln Zug spürst.',
+      'Hüfte nach vorne bringen und aufrichten.'
+    ],
+    mistakes: ['Der Rücken rundet sich.', 'Knie zu stark gebeugt, dann wird es eine Kniebeuge.']
+  },
+  {
+    id: 'lh_rudern', name: 'Rudern vorgebeugt (Langhantel)', equipment: 'langhantel', group: 'ruecken', setup: 'im Stehen',
+    muscles: ['Oberer Rücken', 'Latissimus', 'Bizeps'], settings: [],
+    steps: [
+      'Stange schulterbreit greifen und die Knie leicht beugen.',
+      'Oberkörper mit geradem Rücken weit nach vorne neigen.',
+      'Stange zum unteren Brustbein ziehen, Schulterblätter zusammen.',
+      'Kontrolliert ablassen, der Oberkörper bleibt ruhig.'
+    ],
+    mistakes: ['Schwung aus dem Oberkörper.', 'Runder Rücken.', 'Schultern ziehen hoch zu den Ohren.']
+  },
+  {
+    id: 'lh_schulterdruecken', name: 'Schulterdrücken stehend (Langhantel)', equipment: 'langhantel', group: 'schultern', setup: 'aus dem Kniebeugenständer',
+    muscles: ['Schultern', 'Trizeps', 'Rumpf'], settings: ['Ablage'],
+    steps: [
+      'Stange auf Schulterhöhe einhängen und etwas breiter als schulterbreit greifen.',
+      'Gesäß und Bauch anspannen, die Stange liegt vorne auf den Schultern.',
+      'Gerade nach oben drücken, den Kopf kurz zurücknehmen und dann unter die Stange bringen.',
+      'Kontrolliert zurück auf die Schultern senken.'
+    ],
+    mistakes: ['Hohlkreuz, besser Bauch und Gesäß fest anspannen.', 'Stange endet vor dem Gesicht statt über dem Kopf.']
+  },
+  {
+    id: 'hip_thrust', name: 'Hip Thrust (Langhantel)', equipment: 'langhantel', group: 'beine', setup: 'Rücken an der Hantelbank',
+    muscles: ['Gesäß', 'Beinbeuger'], settings: [],
+    steps: [
+      'Oberen Rücken an die Bank lehnen, Stange mit Polster oder Matte über die Hüfte legen.',
+      'Füße hüftbreit aufstellen, sodass die Schienbeine oben senkrecht stehen.',
+      'Hüfte hochdrücken, bis Oberkörper und Oberschenkel eine Linie bilden, oben das Gesäß anspannen.',
+      'Kontrolliert absenken.'
+    ],
+    mistakes: ['Hohlkreuz oben statt Gesäß anspannen.', 'Füße zu nah oder zu weit weg.']
+  },
+  // ---------- SZ-Stange ----------
+  {
+    id: 'sz_curls', name: 'SZ-Curls', equipment: 'sz', group: 'arme', setup: 'im Stehen',
+    muscles: ['Bizeps', 'Unterarme'], settings: [],
+    steps: [
+      'Aufrecht stehen, die SZ-Stange im Untergriff an den schrägen Griffen halten.',
+      'Die Ellbogen bleiben seitlich am Körper.',
+      'Stange bis zur Brust hochbeugen und oben kurz anspannen.',
+      'Langsam ganz ablassen.'
+    ],
+    mistakes: ['Schwung aus dem Rücken.', 'Ellbogen wandern nach vorne.']
+  },
+  {
+    id: 'french_press', name: 'French Press (SZ-Stange)', equipment: 'sz', group: 'arme', setup: 'liegend auf der Hantelbank',
+    muscles: ['Trizeps'], settings: [],
+    steps: [
+      'Auf die Bank legen und die SZ-Stange mit gestreckten Armen über der Brust halten.',
+      'Die Oberarme bleiben ruhig, nur die Ellbogen beugen.',
+      'Stange langsam Richtung Stirn senken.',
+      'Mit dem Trizeps wieder strecken.'
+    ],
+    mistakes: ['Ellbogen gehen weit auseinander.', 'Die Oberarme bewegen sich mit.'],
+    safety: 'Mit leichtem Gewicht starten, die Stange kommt nah an den Kopf.'
+  },
+  // ---------- Kurzhanteln ----------
+  {
+    id: 'kh_bankdruecken', name: 'Bankdrücken (Kurzhantel)', equipment: 'kurzhantel', group: 'brust', setup: 'Hantelbank flach', pair: true,
+    muscles: ['Brust', 'Vordere Schulter', 'Trizeps'], settings: [],
+    steps: [
+      'Mit den Hanteln auf den Oberschenkeln hinsetzen und dich zurücklegen.',
+      'Hanteln neben der Brust, Ellbogen leicht schräg nach unten.',
+      'Nach oben drücken, bis die Arme fast gestreckt sind.',
+      'Langsam bis auf Brusthöhe senken.'
+    ],
+    mistakes: ['Hanteln schlagen oben gegeneinander.', 'Ellbogen weit abgespreizt.']
+  },
+  {
+    id: 'kh_schraegbank', name: 'Schrägbankdrücken (Kurzhantel)', equipment: 'kurzhantel', group: 'brust', setup: 'Hantelbank 30–45°', pair: true,
+    muscles: ['Obere Brust', 'Vordere Schulter', 'Trizeps'], settings: ['Lehne'],
+    steps: [
+      'Lehne auf 30 bis 45 Grad stellen und dich mit den Hanteln hinlegen.',
+      'Hanteln neben der oberen Brust, Schulterblätter zusammen.',
+      'Nach oben drücken, bis die Arme fast gestreckt sind.',
+      'Kontrolliert zurück auf Brusthöhe.'
+    ],
+    mistakes: ['Lehne zu steil.', 'Hohlkreuz, der Po bleibt auf der Bank.']
+  },
+  {
+    id: 'kh_fliegende', name: 'Fliegende (Kurzhantel)', equipment: 'kurzhantel', group: 'brust', setup: 'Hantelbank flach', pair: true,
+    muscles: ['Brust'], settings: [],
+    steps: [
+      'Auf die flache Bank legen, Hanteln über der Brust, Handflächen zueinander.',
+      'Die Ellbogen bleiben leicht gebeugt.',
+      'Arme in einem weiten Bogen seitlich senken, bis du eine Dehnung in der Brust spürst.',
+      'Im gleichen Bogen wieder zusammenführen.'
+    ],
+    mistakes: ['Arme ganz gestreckt, das belastet die Ellbogen.', 'Zu tief absenken.']
+  },
+  {
+    id: 'kh_schulterdruecken', name: 'Schulterdrücken (Kurzhantel)', equipment: 'kurzhantel', group: 'schultern', setup: 'Hantelbank aufrecht', pair: true,
+    muscles: ['Schultern', 'Trizeps'], settings: ['Lehne'],
+    steps: [
+      'Lehne fast senkrecht stellen und den Rücken anlehnen.',
+      'Hanteln auf Schulterhöhe, Handflächen nach vorne.',
+      'Nach oben drücken, bis die Arme fast gestreckt sind.',
+      'Kontrolliert zurück auf Schulterhöhe.'
+    ],
+    mistakes: ['Hohlkreuz.', 'Zu tief absenken.']
+  },
+  {
+    id: 'seitheben', name: 'Seitheben (Kurzhantel)', equipment: 'kurzhantel', group: 'schultern', setup: 'im Stehen', pair: true,
+    muscles: ['Seitliche Schulter'], settings: [],
+    steps: [
+      'Aufrecht stehen, Hanteln seitlich neben dem Körper.',
+      'Die Ellbogen bleiben leicht gebeugt.',
+      'Arme seitlich bis auf Schulterhöhe heben, die Ellbogen führen.',
+      'Langsam ablassen.'
+    ],
+    mistakes: ['Schwung aus dem Oberkörper.', 'Schultern ziehen hoch zu den Ohren.', 'Zu schweres Gewicht.']
+  },
+  {
+    id: 'vorgebeugtes_seitheben', name: 'Vorgebeugtes Seitheben', equipment: 'kurzhantel', group: 'schultern', setup: 'im Stehen oder auf der Schrägbank', pair: true,
+    muscles: ['Hintere Schulter', 'Oberer Rücken'], settings: [],
+    steps: [
+      'Oberkörper mit geradem Rücken weit nach vorne beugen oder bäuchlings auf die Schrägbank legen.',
+      'Die Arme hängen, Ellbogen leicht gebeugt.',
+      'Hanteln seitlich nach oben führen, bis die Arme etwa waagerecht sind.',
+      'Langsam ablassen.'
+    ],
+    mistakes: ['Schwung holen.', 'Mit zu viel Gewicht arbeitet der Rücken statt der Schulter.']
+  },
+  {
+    id: 'kh_rudern', name: 'Einarmiges Rudern (Kurzhantel)', equipment: 'kurzhantel', group: 'ruecken', setup: 'an der Hantelbank', perSide: true,
+    muscles: ['Latissimus', 'Oberer Rücken', 'Bizeps'], settings: [],
+    steps: [
+      'Knie und Hand einer Seite auf die Bank, der Rücken ist gerade.',
+      'Die Hantel hängt unter der Schulter.',
+      'Hantel Richtung Hüfte ziehen, der Ellbogen bleibt dicht am Körper.',
+      'Kontrolliert ablassen. Nach allen Wiederholungen die Seite wechseln.'
+    ],
+    mistakes: ['Der Oberkörper dreht mit auf.', 'Nur mit dem Arm ziehen statt mit dem Rücken.']
+  },
+  {
+    id: 'kh_curls', name: 'Bizepscurls (Kurzhantel)', equipment: 'kurzhantel', group: 'arme', setup: 'im Stehen', pair: true,
+    muscles: ['Bizeps'], settings: [],
+    steps: [
+      'Aufrecht stehen, Hanteln neben dem Körper, Handflächen nach vorne.',
+      'Die Ellbogen bleiben am Körper.',
+      'Hanteln zur Schulter beugen und oben kurz anspannen.',
+      'Langsam ganz ablassen.'
+    ],
+    mistakes: ['Schwung aus dem Rücken.', 'Nur halbe Bewegung.']
+  },
+  {
+    id: 'hammercurls', name: 'Hammercurls', equipment: 'kurzhantel', group: 'arme', setup: 'im Stehen', pair: true,
+    muscles: ['Bizeps', 'Unterarme'], settings: [],
+    steps: [
+      'Hanteln mit den Handflächen zueinander halten, wie einen Hammer.',
+      'Die Ellbogen bleiben am Körper.',
+      'Hanteln Richtung Schulter beugen.',
+      'Langsam ablassen.'
+    ],
+    mistakes: ['Ellbogen wandern nach vorne.', 'Schwung holen.']
+  },
+  {
+    id: 'kh_trizeps_ueberkopf', name: 'Trizepsdrücken über Kopf', equipment: 'kurzhantel', group: 'arme', setup: 'sitzend, eine Hantel',
+    muscles: ['Trizeps'], settings: [],
+    steps: [
+      'Aufrecht sitzen und eine Hantel mit beiden Händen über dem Kopf halten.',
+      'Die Oberarme bleiben nah am Kopf.',
+      'Hantel hinter dem Kopf senken, bis die Unterarme etwa waagerecht sind.',
+      'Wieder nach oben strecken.'
+    ],
+    mistakes: ['Ellbogen gehen weit auseinander.', 'Hohlkreuz.']
+  },
+  {
+    id: 'goblet_squat', name: 'Goblet Squat', equipment: 'kurzhantel', group: 'beine', setup: 'eine Hantel vor der Brust',
+    muscles: ['Oberschenkel vorne', 'Gesäß'], settings: [],
+    steps: [
+      'Eine Hantel senkrecht vor der Brust halten.',
+      'Schulterbreit stehen, Fußspitzen leicht nach außen.',
+      'Tief in die Hocke gehen, Ellbogen zwischen die Knie, der Rücken bleibt gerade.',
+      'Über die ganze Fußsohle hochdrücken.'
+    ],
+    mistakes: ['Fersen heben ab.', 'Knie fallen nach innen.']
+  },
+  {
+    id: 'split_squat', name: 'Bulgarische Split Squats', equipment: 'kurzhantel', group: 'beine', setup: 'hinterer Fuß auf der Bank', pair: true, perSide: true,
+    muscles: ['Oberschenkel vorne', 'Gesäß'], settings: [],
+    steps: [
+      'Hinteren Fuß auf die Bank legen, der vordere Fuß steht gut einen großen Schritt davor.',
+      'Hanteln seitlich halten, Oberkörper leicht nach vorne.',
+      'Gerade nach unten senken, bis der vordere Oberschenkel etwa waagerecht ist.',
+      'Über die vordere Ferse hochdrücken. Erst alle Wiederholungen, dann Seite wechseln.'
+    ],
+    mistakes: ['Vorderes Knie fällt nach innen.', 'Stand zu kurz, die vordere Ferse hebt ab.']
+  },
+  {
+    id: 'ausfallschritte', name: 'Ausfallschritte (Kurzhantel)', equipment: 'kurzhantel', group: 'beine', setup: 'im Stehen', pair: true, perSide: true,
+    muscles: ['Oberschenkel vorne', 'Gesäß'], settings: [],
+    steps: [
+      'Aufrecht stehen, Hanteln seitlich neben dem Körper.',
+      'Einen großen Schritt nach vorne machen.',
+      'Das hintere Knie Richtung Boden senken, beide Knie etwa 90°.',
+      'Kraftvoll zurück in den Stand drücken und die Seite wechseln.'
+    ],
+    mistakes: ['Das vordere Knie schiebt weit über die Zehen.', 'Oberkörper kippt nach vorne.']
+  },
+  {
+    id: 'rdl_kh', name: 'Rumänisches Kreuzheben (Kurzhantel)', equipment: 'kurzhantel', group: 'beine', setup: 'im Stehen', pair: true,
+    muscles: ['Beinbeuger', 'Gesäß', 'Unterer Rücken'], settings: [],
+    steps: [
+      'Aufrecht stehen, Hanteln vor den Oberschenkeln.',
+      'Knie leicht gebeugt lassen und die Hüfte weit nach hinten schieben.',
+      'Hanteln dicht an den Beinen bis knapp unter die Knie senken.',
+      'Hüfte nach vorne bringen und aufrichten.'
+    ],
+    mistakes: ['Der Rücken rundet sich.', 'Hanteln entfernen sich von den Beinen.']
+  },
+  // ---------- Maschinen ----------
+  {
+    id: 'schulterpresse', name: 'Schulterpresse', equipment: 'maschine', group: 'schultern',
+    muscles: ['Schultern', 'Trizeps'], settings: ['Sitzhöhe', 'Griff'],
+    steps: [
+      'Sitz so einstellen, dass die Griffe auf Schulterhöhe sind.',
+      'Rücken fest an die Lehne, Füße flach auf den Boden.',
+      'Griffe nach oben drücken, bis die Arme fast gestreckt sind.',
+      'Langsam zurück bis auf Schulterhöhe.'
+    ],
+    mistakes: ['Hohlkreuz, der Rücken bleibt an der Lehne.', 'Arme ganz durchstrecken.', 'Schwung holen.']
+  },
+  {
+    id: 'butterfly', name: 'Butterfly', equipment: 'maschine', group: 'brust',
+    muscles: ['Brust'], settings: ['Sitzhöhe', 'Armposition'],
+    steps: [
+      'Sitz so einstellen, dass die Griffe auf Brusthöhe sind.',
+      'Rücken an die Lehne, Ellbogen leicht gebeugt.',
+      'Arme vor der Brust zusammenführen und kurz anspannen.',
+      'Langsam öffnen, bis du eine leichte Dehnung spürst.'
+    ],
+    mistakes: ['Schultern rollen nach vorne.', 'Gewicht zurückfallen lassen.']
+  },
+  {
+    id: 'beinpresse', name: 'Beinpresse', equipment: 'maschine', group: 'beine',
+    muscles: ['Oberschenkel vorne', 'Gesäß'], settings: ['Rückenlehne', 'Fußposition'],
+    steps: [
+      'Rücken und Gesäß fest an die Lehne.',
+      'Füße schulterbreit mittig auf die Platte.',
+      'Beine beugen, bis die Knie etwa 90° haben.',
+      'Über die ganze Fußsohle zurückdrücken, ohne die Knie ganz durchzustrecken.'
+    ],
+    mistakes: ['Gesäß hebt von der Lehne ab.', 'Knie fallen nach innen.', 'Knie ganz durchgedrückt.']
+  },
+  {
+    id: 'wadenheben_bp', name: 'Wadenheben an der Beinpresse', equipment: 'maschine', group: 'beine',
+    muscles: ['Waden'], settings: ['Rückenlehne'],
+    steps: [
+      'Fußballen auf die untere Kante der Platte, die Fersen sind frei.',
+      'Beine fast gestreckt, die Knie bleiben ruhig.',
+      'Platte mit den Fußballen so weit wie möglich wegdrücken.',
+      'Langsam zurück, bis die Waden gedehnt sind.'
+    ],
+    mistakes: ['Bewegung aus den Knien.', 'Zu kleine Bewegung.'],
+    safety: 'Leichter starten, damit die Füße nicht von der Platte rutschen.'
+  },
+  {
+    id: 'bizepsmaschine', name: 'Bizepscurls (Maschine)', equipment: 'maschine', group: 'arme',
+    muscles: ['Bizeps'], settings: ['Sitzhöhe'],
+    steps: [
+      'Sitz so einstellen, dass die Oberarme flach auf dem Polster liegen.',
+      'Die Ellbogen sind auf Höhe der Drehachse.',
+      'Griffe zur Schulter beugen und oben kurz anspannen.',
+      'Langsam ganz ablassen.'
+    ],
+    mistakes: ['Gesäß hebt vom Sitz ab.', 'Arme unten nicht ganz strecken.']
+  },
+  {
+    id: 'beinbeuger', name: 'Beinbeuger', equipment: 'maschine', group: 'beine',
+    muscles: ['Beinbeuger'], settings: ['Polster', 'Rückenlehne'],
+    steps: [
+      'Knie auf Höhe der Drehachse ausrichten.',
+      'Das Polster liegt knapp über den Fersen.',
+      'Fersen kraftvoll Richtung Gesäß ziehen.',
+      'Langsam zurück, ohne das Gewicht abzulegen.'
+    ],
+    mistakes: ['Hüfte hebt ab oder rutscht.', 'Schwung holen.']
+  },
+  {
+    id: 'beinstrecker', name: 'Beinstrecker', equipment: 'maschine', group: 'beine',
+    muscles: ['Oberschenkel vorne'], settings: ['Rückenlehne', 'Polster'],
+    steps: [
+      'Rückenlehne so einstellen, dass die Knie auf Höhe der Drehachse sind.',
+      'Das Polster liegt vorne über den Knöcheln.',
+      'Beine strecken und oben kurz halten.',
+      'Langsam absenken.'
+    ],
+    mistakes: ['Schwung holen.', 'Gesäß hebt vom Sitz ab.']
+  },
+  {
+    id: 'rudermaschine', name: 'Rudern an der Maschine', equipment: 'maschine', group: 'ruecken',
+    muscles: ['Oberer Rücken', 'Latissimus', 'Bizeps'], settings: ['Sitzhöhe', 'Brustpolster'],
+    steps: [
+      'Sitz so einstellen, dass die Griffe auf Brusthöhe sind.',
+      'Brust fest an das Polster.',
+      'Griffe zum Körper ziehen, Schulterblätter zusammen.',
+      'Langsam nach vorne, bis die Arme gestreckt sind.'
+    ],
+    mistakes: ['Oberkörper löst sich vom Polster.', 'Schultern ziehen hoch.']
+  },
+  // ---------- Latzug ----------
+  {
+    id: 'latzug_breit', name: 'Latzug breit', equipment: 'kabel', group: 'ruecken',
+    muscles: ['Latissimus', 'Oberer Rücken', 'Bizeps'], settings: ['Knie-Polster'],
+    steps: [
+      'Knie-Polster so einstellen, dass die Oberschenkel fest darunter sind.',
+      'Stange weiter als schulterbreit greifen.',
+      'Brust raus und die Stange zur oberen Brust ziehen, Ellbogen nach unten.',
+      'Langsam nach oben führen, bis die Arme gestreckt sind.'
+    ],
+    mistakes: ['Weit nach hinten lehnen.', 'Stange hinter den Nacken ziehen.', 'Schwung holen.']
+  },
+  {
+    id: 'latzug_eng', name: 'Latzug eng (Untergriff)', equipment: 'kabel', group: 'ruecken',
+    muscles: ['Latissimus', 'Bizeps'], settings: ['Knie-Polster'],
+    steps: [
+      'Stange schulterbreit im Untergriff greifen oder den engen Griff einhängen.',
+      'Brust raus und leicht zurücklehnen.',
+      'Zur Brust ziehen, die Ellbogen bleiben dicht am Körper.',
+      'Kontrolliert nach oben führen.'
+    ],
+    mistakes: ['Schwung aus dem Oberkörper.', 'Arme oben nicht ganz strecken.']
+  },
+  {
+    id: 'trizeps_seil', name: 'Trizepsdrücken am Seil', equipment: 'kabel', group: 'arme', setup: 'Seil am Latzug',
+    muscles: ['Trizeps'], settings: [],
+    steps: [
+      'Seil am Latzug einhängen und aufrecht davor stehen.',
+      'Ellbogen seitlich am Körper fixieren.',
+      'Seil nach unten drücken und unten die Enden leicht auseinanderziehen.',
+      'Langsam zurück bis etwa auf Brusthöhe.'
+    ],
+    mistakes: ['Ellbogen wandern nach vorne.', 'Der Oberkörper drückt mit.']
+  },
+  {
+    id: 'face_pulls', name: 'Face Pulls', equipment: 'kabel', group: 'schultern', setup: 'Seil am Latzug, im Sitzen oder Knien',
+    muscles: ['Hintere Schulter', 'Oberer Rücken'], settings: [],
+    steps: [
+      'Seil am Latzug einhängen und dich davor setzen oder knien.',
+      'Seil mit den Daumen nach hinten greifen, die Arme sind gestreckt.',
+      'Seil Richtung Stirn ziehen, Ellbogen hoch und nach außen.',
+      'Kurz halten und langsam zurück.'
+    ],
+    mistakes: ['Zu schwer, dann kommt Schwung aus dem Rücken.', 'Ellbogen sinken ab.']
+  },
+  // ---------- Körpergewicht ----------
+  {
+    id: 'klimmzuege', name: 'Klimmzüge', equipment: 'koerper', group: 'ruecken', type: 'bodyweight', assist: true, setup: 'Klimmzugstange, Obergriff',
+    muscles: ['Latissimus', 'Bizeps', 'Oberer Rücken'], settings: [],
+    steps: [
+      'Stange etwas breiter als schulterbreit im Obergriff greifen.',
+      'Aus dem gestreckten Hang die Schultern nach unten ziehen.',
+      'Hochziehen, bis das Kinn über der Stange ist.',
+      'Kontrolliert ganz ablassen.'
+    ],
+    mistakes: ['Schwung mit den Beinen.', 'Nur halbe Wiederholungen.'],
+    tip: 'Noch zu schwer? Ein Band um die Stange schlingen und Knie oder Fuß hineinstellen.'
+  },
+  {
+    id: 'chinups', name: 'Klimmzüge Untergriff', equipment: 'koerper', group: 'ruecken', type: 'bodyweight', assist: true, setup: 'Klimmzugstange, Untergriff',
+    muscles: ['Latissimus', 'Bizeps'], settings: [],
+    steps: [
+      'Stange schulterbreit im Untergriff greifen.',
+      'Schultern nach unten ziehen, der Bauch ist fest.',
+      'Hochziehen, bis das Kinn über der Stange ist.',
+      'Kontrolliert ganz ablassen.'
+    ],
+    mistakes: ['Schwung holen.', 'Unten nicht ganz strecken.'],
+    tip: 'Noch zu schwer? Mit einem Band unterstützen.'
+  },
+  {
+    id: 'beinheben', name: 'Hängendes Beinheben', equipment: 'koerper', group: 'rumpf', type: 'bodyweight', setup: 'Klimmzugstange',
+    muscles: ['Bauch', 'Hüftbeuger'], settings: [],
+    steps: [
+      'An die Klimmzugstange hängen, die Schultern sind aktiv.',
+      'Beine gestreckt oder angewinkelt nach oben heben.',
+      'Dabei das Becken leicht einrollen.',
+      'Langsam absenken, ohne zu schwingen.'
+    ],
+    mistakes: ['Schwingen.', 'Becken nicht einrollen, dann arbeiten nur die Hüftbeuger.']
+  },
+  {
+    id: 'liegestuetze', name: 'Liegestütze', equipment: 'koerper', group: 'brust', type: 'bodyweight',
+    muscles: ['Brust', 'Trizeps', 'Rumpf'], settings: [],
+    steps: [
+      'Hände etwas breiter als schulterbreit, der Körper bildet eine Linie.',
+      'Bauch und Gesäß anspannen.',
+      'Brust bis knapp über den Boden senken.',
+      'Kraftvoll hochdrücken.'
+    ],
+    mistakes: ['Hüfte hängt durch.', 'Ellbogen 90° abgespreizt.']
+  },
+  {
+    id: 'bankdips', name: 'Dips an der Bank', equipment: 'koerper', group: 'arme', type: 'bodyweight', setup: 'Hantelbank',
+    muscles: ['Trizeps', 'Brust'], settings: [],
+    steps: [
+      'Hände schulterbreit hinter dir auf die Bank, die Finger zeigen nach vorne.',
+      'Beine angewinkelt oder gestreckt, das Gesäß bleibt dicht an der Bank.',
+      'Ellbogen nach hinten beugen, bis die Oberarme etwa waagerecht sind.',
+      'Wieder hochdrücken.'
+    ],
+    mistakes: ['Zu tief, das belastet die Schultern.', 'Ellbogen gehen weit nach außen.']
+  },
+  {
+    id: 'plank', name: 'Unterarmstütz (Plank)', equipment: 'koerper', group: 'rumpf', type: 'time',
+    muscles: ['Rumpf', 'Bauch'], settings: [],
+    steps: [
+      'Unterarme schulterbreit aufstellen, Ellbogen unter den Schultern.',
+      'Der Körper bildet eine gerade Linie von Kopf bis Fersen.',
+      'Bauch und Gesäß fest anspannen und ruhig weiteratmen.',
+      'Position halten.'
+    ],
+    mistakes: ['Hüfte hängt durch.', 'Po zu hoch.']
+  },
+  // ---------- Medizinball & Band ----------
+  {
+    id: 'russian_twists', name: 'Russian Twists', equipment: 'medizinball', group: 'rumpf', setup: 'Medizinball 2, 3 oder 7 kg',
+    muscles: ['Seitliche Bauchmuskeln', 'Bauch'], settings: [],
+    steps: [
+      'Hinsetzen und den Oberkörper leicht zurücklehnen, Füße am Boden oder leicht angehoben.',
+      'Den Medizinball vor der Brust halten.',
+      'Oberkörper abwechselnd nach links und rechts drehen, Ball neben die Hüfte.',
+      'Der Rücken bleibt gerade.'
+    ],
+    mistakes: ['Nur die Arme bewegen sich.', 'Runder Rücken.']
+  },
+  {
+    id: 'holzhacker', name: 'Holzhacker', equipment: 'medizinball', group: 'rumpf', perSide: true, setup: 'Medizinball',
+    muscles: ['Seitliche Bauchmuskeln', 'Schultern'], settings: [],
+    steps: [
+      'Schulterbreit stehen und den Ball mit beiden Händen halten.',
+      'Ball diagonal von oben neben dem Kopf zur gegenüberliegenden Hüfte führen.',
+      'Dabei in die Knie gehen und den Oberkörper drehen.',
+      'Kontrolliert zurück. Nach allen Wiederholungen die Seite wechseln.'
+    ],
+    mistakes: ['Runder Rücken beim Runtergehen.', 'Bewegung nur aus den Armen.']
+  },
+  {
+    id: 'partner_paesse', name: 'Brustpässe mit Partner', equipment: 'medizinball', group: 'brust', setup: 'Medizinball, zu zweit',
+    muscles: ['Brust', 'Schultern', 'Rumpf'], settings: [],
+    steps: [
+      'Gegenüber stehen, etwa drei Meter Abstand.',
+      'Den Ball vor der Brust halten.',
+      'Explosiv zum Partner stoßen, wie ein Brustpass im Basketball.',
+      'Ball fangen, abfedern und sofort zurückpassen.'
+    ],
+    mistakes: ['Zu schwerer Ball, hier zählt Tempo.']
+  },
+  {
+    id: 'band_pull_aparts', name: 'Band-Pull-Aparts', equipment: 'band', group: 'schultern', type: 'bodyweight',
+    muscles: ['Hintere Schulter', 'Oberer Rücken'], settings: [],
+    steps: [
+      'Band schulterbreit greifen, die Arme sind gestreckt vor der Brust.',
+      'Band auseinanderziehen, bis es die Brust berührt.',
+      'Dabei die Schulterblätter zusammenziehen.',
+      'Langsam zurück.'
+    ],
+    mistakes: ['Schultern ziehen hoch.', 'Arme beugen sich.']
+  }
+];
+
+const BY_ID = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
+
+export function exById(id) {
+  return BY_ID[id] || { id, name: id, equipment: 'maschine', group: 'brust', muscles: [], settings: [], steps: [], mistakes: [] };
+}
+
+export function exType(ex) {
+  return ex.type || 'weight';
+}
+
+export function exInc(ex, mySettings) {
+  const own = mySettings && mySettings[ex.id] && mySettings[ex.id].inc;
+  if (own !== undefined && own !== null && own !== '') return Number(own);
+  return DEFAULT_INC[ex.equipment] ?? 2.5;
+}
+
+export function exSubtitle(ex) {
+  return [EQUIPMENT[ex.equipment], ex.setup].filter(Boolean).join(' · ');
+}

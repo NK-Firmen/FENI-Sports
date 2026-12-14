@@ -1,0 +1,317 @@
+import { useEffect, useState } from 'preact/hooks';
+import { toast } from '../state.js';
+import {
+  useAppState, navigate, goTab, setIdx, updateSet, toggleSet, addSet, removeSet, addExercise, removeExercise,
+  adjustRest, endRest, hideRest, finishWorkout, discardWorkout, setAssist
+} from '../state.js';
+import { TopBar, Sheet, Confirm, Redirect } from '../components/ui.jsx';
+import { ExercisePicker } from '../components/ExercisePicker.jsx';
+import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash } from '../components/Icons.jsx';
+import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
+import { fmtNum, fmtClock, fmtSetShort, parseNum } from '../lib/calc.js';
+import { beep, unlockAudio } from '../lib/sound.js';
+
+const ASSIST = [
+  { value: '', label: 'Ohne Band' }, { value: 'leicht', label: 'Band leicht' }, { value: 'mittel', label: 'Band mittel' }, { value: 'stark', label: 'Band stark' }
+];
+
+function useTicker(ms = 500) {
+  const [, setT] = useState(0);
+  useEffect(() => { const id = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(id); }, [ms]);
+}
+
+// Zahlenfeld, das beim Tippen Kommas erlaubt und erst beim Verlassen übernimmt
+function NumInput({ value, onCommit, placeholder, label, decimal }) {
+  const [text, setText] = useState(value ?? '');
+  const [focus, setFocus] = useState(false);
+  useEffect(() => { if (!focus) setText(value === null || value === undefined ? '' : String(value).replace('.', ',')); }, [value, focus]);
+  const commit = () => { setFocus(false); const n = parseNum(text); onCommit(n); };
+  return (
+    <input class="set-input" type="text" inputMode={decimal ? 'decimal' : 'numeric'} enterKeyHint="done" aria-label={label}
+      value={text} placeholder={placeholder} onFocus={(e) => { setFocus(true); e.currentTarget.select(); }}
+      onInput={(e) => setText(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+  );
+}
+
+function hintFor(item, ex, inc) {
+  const t = exType(ex);
+  const { prog, target, last } = item;
+  if (t === 'time') return { title: 'Ziel', text: `${target.sets} × ${target.min}–${target.max} Sekunden halten.` };
+  if (t === 'bodyweight') {
+    if (prog?.repsUp) return { up: true, title: 'Stark!', text: `Letztes Mal alle Sätze mit ${target.max} Wdh. Heute mit weniger Hilfe oder Zusatzgewicht versuchen.` };
+    return { title: 'Ziel', text: `${target.sets} Sätze mit ${target.min}–${target.max} Wdh. Schaffst du alle mit ${target.max}, wird es beim nächsten Mal schwerer.` };
+  }
+  if (!last) return { title: 'Erstes Mal', text: `Wähle ein Gewicht, mit dem du ${target.min}–${target.max} saubere Wiederholungen schaffst.` };
+  if (!inc) return { title: 'Ziel', text: `Schaffst du in allen Sätzen ${target.max} Wdh., steigerst du beim nächsten Mal die Wiederholungen.` };
+  if (prog?.increase) return { up: true, title: 'Gewicht hoch!', text: `Letztes Mal alle Sätze mit ${target.max} Wdh. geschafft. Heute ${fmtNum(prog.weight)} kg.` };
+  return { up: true, title: 'Gewicht erhöhen?', text: `Schaffst du in allen Sätzen ${target.max} Wdh., nimmst du nächstes Mal ${fmtNum((prog?.top || 0) + inc)} kg.` };
+}
+
+export function Workout() {
+  const { workout, profile } = useAppState();
+  const [overview, setOverview] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [finishAsk, setFinishAsk] = useState(false);
+  const [discardAsk, setDiscardAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useTicker(500);
+
+  const rest = workout?.rest;
+  const restLeft = rest ? Math.ceil((rest.endsAt - Date.now()) / 1000) : null;
+  useEffect(() => {
+    if (rest && restLeft !== null && restLeft <= 0) {
+      if (profile?.prefs?.sound !== false) beep(2);
+      endRest();
+    }
+  }, [restLeft !== null && restLeft <= 0]);
+  const restHidden = !!rest?.hidden;
+
+  if (!workout) return <Redirect />;
+  if (!workout.items.length) {
+    return (
+      <main class="screen">
+        <TopBar onBack={() => goTab('home')} />
+        <p class="empty">Keine Übungen mehr im Training.</p>
+        <button class="btn" onClick={() => setPicker(true)}>Übung hinzufügen</button>
+        <button class="btn secondary mt-8" onClick={discardWorkout}>Training verwerfen</button>
+        <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={addExercise} />
+      </main>
+    );
+  }
+
+  const i = workout.idx;
+  const item = workout.items[i];
+  const ex = exById(item.ex);
+  const type = exType(ex);
+  const inc = exInc(ex, profile?.geraete);
+  const hint = hintFor(item, ex, inc);
+  const currentJ = item.sets.findIndex((s) => !s.done);
+  const lastWork = item.last?.sets || [];
+  const settings = profile?.geraete?.[item.ex]?.fields || {};
+  const settingText = Object.entries(settings).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
+  const next = workout.items[i + 1];
+  const nextEx = next ? exById(next.ex) : null;
+  const nextSettings = next ? Object.entries(profile?.geraete?.[next.ex]?.fields || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') : '';
+  const workSetNo = (j) => item.sets.slice(0, j + 1).filter((s) => !s.warmup).length;
+  const allDone = workout.items.every((it) => it.sets.every((s) => s.done || s.warmup));
+  const elapsed = (Date.now() - workout.startedAt) / 1000;
+
+  const doFinish = async () => {
+    setBusy(true);
+    await finishWorkout();
+    setBusy(false);
+    navigate('summary');
+  };
+  // Bei Übungen mit Gewicht muss vor dem Abhaken ein Gewicht drinstehen
+  const tryToggle = (j) => {
+    unlockAudio();
+    const s = item.sets[j];
+    if (!s.done && type === 'weight' && !(Number(s.w) > 0) && !(item.prog?.weight > 0)) {
+      toast('Trag zuerst das Gewicht ein.');
+      const el = document.querySelectorAll('.set-row')[j]?.querySelector('input');
+      if (el) el.focus();
+      return;
+    }
+    toggleSet(i, j);
+  };
+  const primary = () => {
+    unlockAudio();
+    if (currentJ >= 0) { tryToggle(currentJ); return; }
+    if (next) { setIdx(i + 1); window.scrollTo(0, 0); return; }
+    setFinishAsk(true);
+  };
+  const primaryLabel = currentJ >= 0
+    ? (item.sets[currentJ].warmup ? 'Aufwärmsatz abhaken' : `Satz ${workSetNo(currentJ)} abhaken`)
+    : next ? 'Nächste Übung' : 'Training beenden';
+
+  return (
+    <main class="screen has-actionbar">
+      <div class="topbar">
+        <button class="icon-btn" aria-label="Zum Start, Training läuft weiter" onClick={() => goTab('home')}><IconBack /></button>
+        <div class="center grow">
+          <p class="num" style={{ fontSize: '22px', lineHeight: 1.1 }}>{fmtClock(elapsed)}</p>
+          <p class="small muted">{workout.dayName}{workout.partnerName ? ` · mit ${workout.partnerName}` : ''}</p>
+        </div>
+        <button class="text-btn" onClick={() => setFinishAsk(true)}>Beenden</button>
+      </div>
+
+      {rest && restHidden && (
+        <button class="chip mt-8" style={{ width: '100%', justifyContent: 'center', background: 'var(--red-tint)', borderColor: 'var(--red-tint-line)' }} onClick={() => hideRest(false)}>
+          Pause läuft · {fmtClock(Math.max(0, restLeft))}
+        </button>
+      )}
+
+      <div class="between mt-12" style={{ alignItems: 'flex-end' }}>
+        <div class="grow">
+          <div class="row" style={{ gap: '6px' }}>
+            <button class="icon-btn plain" style={{ width: '32px', height: '32px' }} aria-label="Vorige Übung" disabled={i === 0} onClick={() => setIdx(i - 1)}><IconBack size={18} color={i === 0 ? 'var(--line-strong)' : 'var(--text-2)'} /></button>
+            <button class="text-btn" style={{ color: 'var(--text-2)', minHeight: '32px', fontSize: '13px' }} onClick={() => setOverview(true)}>Übung {i + 1} von {workout.items.length}</button>
+            <button class="icon-btn plain" style={{ width: '32px', height: '32px' }} aria-label="Nächste Übung" disabled={!next} onClick={() => setIdx(i + 1)}><IconNext size={18} color={next ? 'var(--text-2)' : 'var(--line-strong)'} /></button>
+          </div>
+          <h1 class="display display-m" style={{ fontSize: '34px' }}>{ex.name}</h1>
+          <p class="small muted mt-4" style={{ fontSize: '14px' }}>{EQUIPMENT[ex.equipment]} · {item.target.sets} Sätze · {item.target.min}–{item.target.max} {type === 'time' ? 'Sek.' : 'Wdh.'}{ex.perSide ? ' je Seite' : ''}{ex.pair ? ' · kg je Hantel' : ''}</p>
+        </div>
+        <div class="row" style={{ gap: '8px' }}>
+          <button class="icon-btn square" aria-label="Alle Übungen" onClick={() => setOverview(true)}><IconList size={20} /></button>
+          <button class="icon-btn square" aria-label={`Anleitung zu ${ex.name}`} onClick={() => navigate('exercise', { id: ex.id })}><IconInfo size={22} /></button>
+        </div>
+      </div>
+
+      {settingText ? (
+        <p class="small mt-8" style={{ color: 'var(--text-2)' }}>Deine Einstellung: <span style={{ color: '#fff' }}>{settingText}</span></p>
+      ) : ex.settings.length ? (
+        <button class="text-btn mt-4" style={{ fontSize: '14px' }} onClick={() => navigate('exercise', { id: ex.id })}>Einstellungen am Gerät speichern</button>
+      ) : null}
+
+      <section class="card hint mt-12" aria-label="Hinweis">
+        {hint.up ? <IconUp size={22} color="var(--red-text)" /> : <IconInfo size={22} color="var(--red-text)" />}
+        <p style={{ lineHeight: 1.4 }}><strong class="red-text">{hint.title}</strong> {hint.text}</p>
+      </section>
+
+      {ex.assist && (
+        <div class="chips mt-12" role="group" aria-label="Unterstützung mit Band">
+          {ASSIST.map((a) => <button key={a.value} class="chip small" aria-pressed={(item.assist || '') === a.value ? 'true' : 'false'} onClick={() => setAssist(i, a.value)}>{a.label}</button>)}
+        </div>
+      )}
+
+      <section class="mt-16" aria-label={`Sätze ${ex.name}`}>
+        <div class="sets-head">
+          <span class="center">Satz</span><span>Letztes Mal</span>
+          <span class="center">{type === 'weight' ? 'kg' : type === 'bodyweight' ? '+kg' : ''}</span>
+          <span class="center">{type === 'time' ? 'Sek.' : 'Wdh.'}</span><span class="center">Fertig</span>
+        </div>
+        <div class="stack" style={{ gap: '4px' }}>
+          {item.sets.map((s, j) => {
+            const no = s.warmup ? null : workSetNo(j);
+            const lastSet = s.warmup ? null : lastWork[no - 1];
+            const isCur = j === currentJ;
+            return (
+              <div key={j} class={`set-row ${isCur ? 'current' : ''} ${s.done ? 'done' : ''}`}>
+                <span class="set-no" style={{ color: s.warmup ? 'var(--text-2)' : isCur ? 'var(--red-text)' : undefined }}>{s.warmup ? <span class="warm-tag">Aufw.</span> : no}</span>
+                <span class="set-last">{s.warmup ? `${s.pct || ''}${s.pct ? ' %' : ''}` : lastSet ? fmtSetShort(ex, lastSet) : '–'}</span>
+                {type !== 'time' ? (
+                  <NumInput decimal value={s.w} placeholder={type === 'bodyweight' ? '0' : '–'} label={`Gewicht ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}`} onCommit={(n) => updateSet(i, j, { w: n })} />
+                ) : <span />}
+                <NumInput value={s.r} placeholder={String(s.warmup ? s.r || '' : item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}`} onCommit={(n) => updateSet(i, j, { r: n })} />
+                <button class="set-check" aria-pressed={s.done ? 'true' : 'false'} aria-label={`${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`} ${s.done ? 'erledigt' : 'abhaken'}`} onClick={() => tryToggle(j)}>
+                  {s.done ? <IconCheck size={20} color="#fff" /> : isCur ? <IconCheck size={20} color="var(--red-text)" /> : null}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div class="row mt-8">
+          <button class="btn ghost grow" onClick={() => addSet(i)}><IconPlus size={18} /> Satz hinzufügen</button>
+          <button class="btn ghost" style={{ width: '56px', padding: 0 }} aria-label="Letzten offenen Satz entfernen" onClick={() => {
+            for (let k = item.sets.length - 1; k >= 0; k--) if (!item.sets[k].done) { removeSet(i, k); break; }
+          }}><IconMinus size={18} /></button>
+        </div>
+      </section>
+
+      {next && (
+        <button class="card tight mt-12" style={{ width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', color: '#fff' }} onClick={() => setIdx(i + 1)}>
+          <span class="grow">
+            <span class="small muted" style={{ display: 'block' }}>Als Nächstes</span>
+            <span style={{ display: 'block', fontSize: '16px', fontWeight: 700 }}>{nextEx.name} · {next.target.sets} × {next.target.min}–{next.target.max}</span>
+            {nextSettings && <span class="small muted" style={{ display: 'block' }}>Deine Einstellung: {nextSettings}</span>}
+          </span>
+          <IconNext size={20} color="var(--text-2)" />
+        </button>
+      )}
+
+      <div class="actionbar"><button class="btn" onClick={primary} disabled={busy}>{primaryLabel}</button></div>
+
+      {rest && !restHidden && <RestOverlay workout={workout} restLeft={restLeft} onHide={() => hideRest(true)} />}
+
+      <Sheet open={overview} onClose={() => setOverview(false)} title="Übungen im Training">
+        <ul class="list">
+          {workout.items.map((it, k) => {
+            const e = exById(it.ex);
+            const d = it.sets.filter((s) => s.done && !s.warmup).length;
+            const total = it.sets.filter((s) => !s.warmup).length;
+            return (
+              <li key={k} class="row">
+                <button class="list-item grow" style={{ minHeight: '56px', borderColor: k === i ? 'var(--red)' : undefined }} onClick={() => { setIdx(k); setOverview(false); }}>
+                  <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+                    <span class="li-title" style={{ fontSize: '15px' }}>{e.name}</span>
+                    <span class="li-sub">{d} von {total} Sätzen</span>
+                  </span>
+                  {d === total && total > 0 && <IconCheck size={18} color="var(--red-text)" />}
+                </button>
+                <button class="icon-btn" aria-label={`${e.name} entfernen`} onClick={() => removeExercise(k)}><IconTrash size={18} color="var(--text-2)" /></button>
+              </li>
+            );
+          })}
+        </ul>
+        <button class="btn ghost mt-12" onClick={() => { setOverview(false); setPicker(true); }}><IconPlus size={18} /> Übung hinzufügen</button>
+        <button class="btn danger mt-12" onClick={() => { setOverview(false); setDiscardAsk(true); }}>Training verwerfen</button>
+      </Sheet>
+      <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={addExercise} />
+      <Confirm open={finishAsk} onClose={() => setFinishAsk(false)} title="Training beenden?" confirm="Beenden"
+        text={allDone ? 'Alle Sätze sind geschafft. Stark!' : 'Noch nicht alle Sätze sind abgehakt. Gespeichert werden nur die abgehakten Sätze.'}
+        onConfirm={doFinish} />
+      <Confirm open={discardAsk} onClose={() => setDiscardAsk(false)} title="Training verwerfen?" confirm="Verwerfen" text="Die Sätze dieses Trainings werden nicht gespeichert." onConfirm={discardWorkout} />
+    </main>
+  );
+}
+
+function RestOverlay({ workout, restLeft, onHide }) {
+  const { rest } = workout;
+  const item = workout.items[rest.i];
+  const ex = exById(item.ex);
+  const saved = item.sets[rest.j];
+  const total = Math.max(rest.total, restLeft);
+  const r = 120; const c = 2 * Math.PI * r;
+  const frac = Math.max(0, Math.min(1, restLeft / total));
+  const nextJ = item.sets.findIndex((s) => !s.done);
+  const nextItem = nextJ >= 0 ? item : workout.items[rest.i + 1];
+  const nextEx = nextItem ? exById(nextItem.ex) : null;
+  const nextSetNo = nextJ >= 0 ? item.sets.slice(0, nextJ + 1).filter((s) => !s.warmup).length : 1;
+  const lastSame = item.last?.sets?.[item.sets.slice(0, rest.j + 1).filter((s) => !s.warmup).length - 1];
+  const diff = lastSame && saved && exType(ex) !== 'time' && saved.w === lastSame.w ? saved.r - lastSame.r : null;
+  return (
+    <div class="sheet-backdrop" style={{ alignItems: 'stretch', background: 'var(--bg)' }}>
+      <main class="screen has-actionbar" style={{ width: '100%', maxWidth: '480px', overflow: 'auto' }} role="dialog" aria-label="Pause">
+        <div class="topbar">
+          <button class="icon-btn" aria-label="Zurück zum Training, Pause läuft weiter" onClick={onHide}><IconBack /></button>
+          <h1 class="display display-s">Pause</h1>
+          <span class="spacer-44" />
+        </div>
+        <div class="ring-wrap">
+          <svg role="img" aria-label={`Noch ${fmtClock(restLeft)} Pause`} width="260" height="260" viewBox="0 0 260 260">
+            <circle cx="130" cy="130" r={r} fill="none" stroke="#26272d" stroke-width="14" />
+            <circle cx="130" cy="130" r={r} fill="none" stroke="#e30613" stroke-width="14" stroke-linecap="round" stroke-dasharray={`${(c * frac).toFixed(1)} ${c.toFixed(1)}`} transform="rotate(-90 130 130)" />
+          </svg>
+          <div>
+            <p class="display" style={{ fontSize: '84px' }}>{fmtClock(Math.max(0, restLeft))}</p>
+            <p class="muted mt-4">von {fmtClock(rest.total)} Pause</p>
+          </div>
+        </div>
+        <div class="row mt-20">
+          <button class="btn secondary" onClick={() => adjustRest(-15)}>−15 s</button>
+          <button class="btn secondary" onClick={() => adjustRest(15)}>+15 s</button>
+        </div>
+        {saved && (
+          <section class="card tight row mt-20" aria-label="Gespeicherter Satz">
+            <span class="avatar" style={{ width: '36px', height: '36px', background: 'var(--red)', borderColor: 'var(--red)' }}><IconCheck size={18} color="#fff" /></span>
+            <span class="grow">
+              <span class="small muted" style={{ display: 'block' }}>Satz gespeichert · {ex.name}</span>
+              <span class="num" style={{ fontSize: '20px' }}>{fmtSetShort(ex, saved)}{exType(ex) === 'weight' ? '' : ''}</span>
+            </span>
+            {diff > 0 && <span class="small red-text" style={{ fontWeight: 600 }}>+{diff} Wdh.</span>}
+          </section>
+        )}
+        {nextItem && (
+          <section class="card tight mt-8" aria-label="Nächster Satz">
+            <p class="small muted">Als Nächstes · {nextEx.name}</p>
+            <div class="between mt-4">
+              <p style={{ fontWeight: 700, fontSize: '17px' }}>Satz {nextSetNo} von {nextItem.target.sets}</p>
+              <p class="num" style={{ fontSize: '20px' }}>{nextItem.sets.find((s) => !s.done && !s.warmup)?.w ? `${fmtNum(nextItem.sets.find((s) => !s.done && !s.warmup).w)} kg × ` : ''}{nextItem.target.min}–{nextItem.target.max}</p>
+            </div>
+          </section>
+        )}
+        <div class="actionbar"><button class="btn" onClick={() => endRest()}>Pause beenden</button></div>
+      </main>
+    </div>
+  );
+}
