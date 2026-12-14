@@ -35,7 +35,7 @@ export function Plans() {
           <div class="mt-8"><Bar pct={(Math.min(info.week, info.weeks) / info.weeks) * 100} /></div>
           <div class="between mt-12">
             <span class="small muted">{info.plan.days.map((d) => d.name).join(' → ')}</span>
-            {samePlan.length > 0 && <span class="row" style={{ gap: '6px', fontSize: '14px' }}><Avatar name={samePlan[0].name} size="s" />mit {samePlan.slice(0, 2).map((m) => firstName(m.name)).join(', ')}{samePlan.length > 2 ? ` +${samePlan.length - 2}` : ''}</span>}
+            {samePlan.length > 0 && <span class="row" style={{ gap: '6px', fontSize: '14px' }}><Avatar name={samePlan[0].name} photo={samePlan[0].photo} size="s" />mit {samePlan.slice(0, 2).map((m) => firstName(m.name)).join(', ')}{samePlan.length > 2 ? ` +${samePlan.length - 2}` : ''}</span>}
           </div>
         </button>
       )}

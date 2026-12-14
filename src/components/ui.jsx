@@ -71,8 +71,10 @@ export function Toast() {
   return <div class="toast" role="status">{toast}</div>;
 }
 
-export function Avatar({ name, me, size, gold }) {
-  return <span class={`avatar ${size === 's' ? 's' : ''} ${me ? 'me' : ''} ${gold ? 'gold' : ''}`} aria-hidden="true">{initials(name)}</span>;
+// Profilbild, sonst die Initialen; size: 's' (klein), 'l' (groß) oder normal
+export function Avatar({ name, photo, me, size, gold }) {
+  const cls = ['avatar', size === 's' || size === 'l' ? size : '', me ? 'me' : '', gold ? 'gold' : '', photo ? 'has-photo' : ''].filter(Boolean).join(' ');
+  return <span class={cls} aria-hidden="true">{photo ? <img src={photo} alt="" draggable={false} /> : initials(name)}</span>;
 }
 
 export function Bar({ pct, tone }) {

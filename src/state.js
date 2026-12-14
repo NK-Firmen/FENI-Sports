@@ -244,6 +244,13 @@ export async function saveProfile(patch) {
   setState({ profile: { ...state.profile, ...patch } });
   await state.store.saveProfile(patch);
 }
+// Profilbild (kleines JPEG als Daten-URL) speichern oder mit null entfernen; alle in der Gruppe sehen es
+export async function savePhoto(photo) {
+  const uid = state.user?.uid;
+  const patchMe = (list) => (list || []).map((m) => (m.uid === uid ? { ...m, photo } : m));
+  setState({ members: patchMe(state.members), board: state.board ? { ...state.board, members: patchMe(state.board.members) } : null });
+  await saveProfile({ photo });
+}
 // Aufwärmen oder Dehnen pro Trainingsart anpassen; entspricht die Liste dem Standard, wird nichts Eigenes gespeichert
 export async function saveRoutine(kind, focus, list) {
   const cat = ROUTINE_CATALOG[kind];

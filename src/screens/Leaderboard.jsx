@@ -59,7 +59,7 @@ export function Leaderboard() {
             return (
               <li key={r.m.uid} class="card tight row" style={{ background: top ? 'var(--gold-tint)' : undefined, borderColor: top ? 'var(--gold-line)' : me ? 'var(--red)' : undefined, padding: '12px 14px' }}>
                 <span class="num center" style={{ width: '20px', fontSize: '24px', fontWeight: 800, color: top ? 'var(--gold)' : me ? '#fff' : 'var(--text-2)' }}>{k + 1}</span>
-                <Avatar name={r.m.name} me={me} gold={top && !me} />
+                <Avatar name={r.m.name} photo={r.m.photo} me={me} gold={top && !me} />
                 <div class="grow">
                   <div class="between" style={{ alignItems: 'baseline' }}>
                     <span style={{ fontSize: '16px', fontWeight: 700 }}>{firstName(r.m.name)}{me && <span class="small red-text" style={{ fontWeight: 600 }}> · Du</span>}</span>

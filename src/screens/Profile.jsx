@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'preact/hooks';
-import { useAppState, back, saveProfile, toast, setState, enterApp, refreshData } from '../state.js';
-import { TopBar, Avatar, Switch, Confirm } from '../components/ui.jsx';
-import { IconLogout, IconDownload, IconTrash, IconPlus, IconEdit } from '../components/Icons.jsx';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useAppState, back, saveProfile, savePhoto, toast, setState, enterApp, refreshData } from '../state.js';
+import { TopBar, Avatar, Switch, Confirm, Sheet } from '../components/ui.jsx';
+import { PhotoCropper } from '../components/PhotoCropper.jsx';
+import { IconLogout, IconDownload, IconTrash, IconPlus, IconEdit, IconCamera } from '../components/Icons.jsx';
 import { firstName } from '../lib/calc.js';
 
 export const APP_VERSION = '1.0.0';
@@ -14,6 +15,9 @@ export function Profile() {
   const [newMail, setNewMail] = useState('');
   const [busy, setBusy] = useState(false);
   const [reset, setReset] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [cropFile, setCropFile] = useState(null);
+  const fileRef = useRef(null);
   const isAdmin = !!access?.isAdmin;
   const sound = profile?.prefs?.sound !== false;
   useEffect(() => { refreshData(); }, []);
@@ -34,6 +38,16 @@ export function Profile() {
     setNewMail('');
     saveEmails([...emails, m]);
   };
+  // Profilbild: ohne Bild direkt die Fotoauswahl öffnen, sonst erst fragen (neues Foto oder entfernen)
+  const pickPhoto = () => { if (fileRef.current) fileRef.current.click(); };
+  const onAvatar = () => { if (profile?.photo) setPhotoMenu(true); else pickPhoto(); };
+  const onFile = (e) => {
+    const f = e.currentTarget.files && e.currentTarget.files[0];
+    e.currentTarget.value = '';
+    if (!f) return;
+    if (f.type && !f.type.startsWith('image/')) { toast('Bitte ein Foto auswählen.'); return; }
+    setCropFile(f);
+  };
   const exportData = () => {
     const blob = new Blob([JSON.stringify({ exportiertAm: new Date().toISOString(), profil: profile, trainings: sessions, andererSport: sports }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -47,7 +61,11 @@ export function Profile() {
     <main class="screen">
       <TopBar onBack={back} title="Profil" />
       <div class="row mt-16">
-        <Avatar name={profile?.name} me />
+        <button class="avatar-btn" aria-label={profile?.photo ? 'Profilbild ändern' : 'Profilbild hinzufügen'} onClick={onAvatar}>
+          <Avatar name={profile?.name} photo={profile?.photo} me size="l" />
+          <span class="avatar-badge" aria-hidden="true"><IconCamera size={14} color="#fff" /></span>
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" class="visually-hidden" tabIndex={-1} aria-hidden="true" onChange={onFile} />
         <div class="grow">
           {editName ? (
             <form class="row" onSubmit={async (e) => { e.preventDefault(); await saveProfile({ name: name.trim() || profile.name }); setEditName(false); }}>
@@ -69,7 +87,7 @@ export function Profile() {
         <h2 class="h2">{access?.group?.name || 'Gruppe'}</h2>
         <p class="small muted">{members.length} {members.length === 1 ? 'Person' : 'Personen'} in der App{isAdmin ? ' · du bist Admin' : ''}</p>
         <ul class="divided mt-8">
-          {members.map((m) => <li key={m.uid} class="row"><Avatar name={m.name} size="s" me={m.uid === user.uid} /><span class="grow">{firstName(m.name)}{m.uid === user.uid ? ' (du)' : ''}</span></li>)}
+          {members.map((m) => <li key={m.uid} class="row"><Avatar name={m.name} photo={m.photo} size="s" me={m.uid === user.uid} /><span class="grow">{firstName(m.name)}{m.uid === user.uid ? ' (du)' : ''}</span></li>)}
         </ul>
       </section>
 
@@ -106,6 +124,11 @@ export function Profile() {
         <button class="btn danger mt-16" onClick={() => store.signOut()}><IconLogout size={20} color="var(--red-text)" /> Abmelden</button>
       )}
       <p class="small muted center mt-24">FENI Sports {APP_VERSION}{mode === 'demo' ? ' · Testversion' : ''}</p>
+      <Sheet open={photoMenu} onClose={() => setPhotoMenu(false)} title="Profilbild">
+        <button class="btn secondary" onClick={() => { setPhotoMenu(false); pickPhoto(); }}><IconCamera size={20} /> Neues Foto wählen</button>
+        <button class="btn danger mt-8" onClick={async () => { setPhotoMenu(false); await savePhoto(null); toast('Profilbild entfernt'); }}><IconTrash size={20} color="var(--red-text)" /> Foto entfernen</button>
+      </Sheet>
+      {cropFile && <PhotoCropper file={cropFile} onCancel={() => setCropFile(null)} onSave={async (url) => { await savePhoto(url); setCropFile(null); toast('Profilbild gespeichert'); }} />}
       <Confirm open={reset} onClose={() => setReset(false)} title="Testdaten zurücksetzen?" confirm="Zurücksetzen" text="Alle Eingaben in der Testversion werden gelöscht und die Beispieldaten neu angelegt."
         onConfirm={async () => { await store.resetDemo(); try { localStorage.removeItem(`feni.workout.${user.uid}`); } catch { /* egal */ } await enterApp(); toast('Testdaten zurückgesetzt'); }} />
     </main>

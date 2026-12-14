@@ -46,7 +46,9 @@ export function Home() {
   const teaser = useMemo(() => progressTeaser(sessions), [sessions]);
   const name = firstName(profile?.name || user?.name || '');
   const nextDay = info ? info.plan.days[info.nextIdx] : null;
-  const lastPartner = sessions.find((s) => s.partnerName)?.partnerName;
+  const lastWith = sessions.find((s) => s.partnerName);
+  const lastPartner = lastWith?.partnerName;
+  const lastPartnerPhoto = lastWith ? members.find((m) => m.uid === lastWith.partnerUid)?.photo : null;
 
   return (
     <main class="screen has-tabbar">
@@ -55,7 +57,7 @@ export function Home() {
           <p class="muted" style={{ fontSize: '15px', fontWeight: 500 }}>{fmtDay(Date.now())}</p>
           <h1 class="display display-xl red mt-4">Hey {name}!</h1>
         </div>
-        <button class="icon-btn" aria-label="Profil" onClick={() => navigate('profile')}><Avatar name={profile?.name} /></button>
+        <button class="icon-btn" aria-label="Profil" onClick={() => navigate('profile')}><Avatar name={profile?.name} photo={profile?.photo} /></button>
       </header>
 
       {mode === 'demo' && <p class="banner mt-16">Testversion mit Beispieldaten. Alles bleibt nur auf diesem Gerät.</p>}
@@ -81,7 +83,7 @@ export function Home() {
               <span>Dein Plan ist durch. Zeit für neue Trainingsreize: Wie wäre es mit <strong>{findPlan(suggestNextPlanId(info.plan.id))?.name}</strong>?</span>
             </div>
           )}
-          {lastPartner && <div class="row mt-12"><Avatar name={lastPartner} size="s" /><span style={{ fontSize: '14px' }}>Zuletzt mit {lastPartner} trainiert</span></div>}
+          {lastPartner && <div class="row mt-12"><Avatar name={lastPartner} photo={lastPartnerPhoto} size="s" /><span style={{ fontSize: '14px' }}>Zuletzt mit {lastPartner} trainiert</span></div>}
           <button class="btn mt-16" onClick={() => setSheet(true)}><IconPlay /> Training starten</button>
           <button class="btn secondary mt-8" onClick={() => setSportOpen(true)}><IconRun size={20} /> Anderen Sport eintragen</button>
           {info.expired && <button class="btn secondary mt-8" onClick={() => goTab('plans')}>Neuen Plan wählen</button>}
