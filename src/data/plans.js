@@ -96,6 +96,14 @@ BUILTIN_PLANS.push(
   }
 );
 
+// Optionen zum Tauschen einzelner Zirkel-Stationen
+export const CIRCUIT_OPTIONS = [
+  { name: 'Ausdauer', ids: ['mountain_climbers', 'hampelmann', 'schattenboxen'] },
+  { name: 'Beine', ids: ['strecksprunge', 'step_ups'] },
+  { name: 'Oberkörper', ids: ['kb_clean_press', 'bankdips', 'kh_rudern'] },
+  { name: 'Rumpf', ids: ['medball_seitwurf', 'russian_twists'] }
+];
+
 export const isCircuitDay = (day) => !!day?.circuit;
 export const hasCircuit = (plan) => plan.days.some(isCircuitDay);
 export function circuitSeconds(c, n) {

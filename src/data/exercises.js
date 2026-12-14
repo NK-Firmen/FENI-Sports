@@ -636,10 +636,89 @@ export const EXERCISES = [
     ],
     mistakes: ['Die Hüfte hängt in der Liegestützposition durch.', 'Harte Landung.'],
     tip: 'Leichter geht es ohne Sprung oben und mit einzeln zurückgesetzten Beinen.'
+  },
+  // ---------- Zirkel: Optionen zum Tauschen ----------
+  {
+    id: 'mountain_climbers', name: 'Mountain Climbers', equipment: 'koerper', group: 'ganzkoerper', type: 'time',
+    muscles: ['Rumpf', 'Schultern', 'Ausdauer'], settings: [],
+    steps: [
+      'In die Liegestützposition gehen, die Hände unter den Schultern.',
+      'Ein Knie zügig Richtung Brust ziehen.',
+      'Die Beine im Wechsel tauschen, wie beim Laufen auf der Stelle.',
+      'Die Hüfte bleibt tief und der Rücken gerade.'
+    ],
+    mistakes: ['Der Po geht nach oben.', 'Die Hände stehen nicht unter den Schultern.']
+  },
+  {
+    id: 'hampelmann', name: 'Hampelmann', equipment: 'koerper', group: 'ganzkoerper', type: 'time',
+    muscles: ['Ausdauer', 'Beine', 'Schultern'], settings: [],
+    steps: [
+      'Aufrecht stehen, die Arme hängen seitlich am Körper.',
+      'Die Beine grätschen und gleichzeitig die Arme über den Kopf führen.',
+      'Zurück in die Ausgangsposition springen.',
+      'Locker und gleichmäßig im Takt bleiben.'
+    ],
+    mistakes: ['Auf den ganzen Füßen landen statt auf den Fußballen.']
+  },
+  {
+    id: 'schattenboxen', name: 'Schattenboxen', equipment: 'koerper', group: 'ganzkoerper', type: 'time',
+    muscles: ['Schultern', 'Rumpf', 'Ausdauer'], settings: [],
+    steps: [
+      'Leichte Schrittstellung, die Hände vor dem Gesicht, die Knie locker.',
+      'Schnelle gerade Schläge und Haken in die Luft, links und rechts im Wechsel.',
+      'Aus der Hüfte mitdrehen und die Arme nicht ganz durchstrecken.',
+      'Nach jedem Schlag die Hand zurück vors Gesicht nehmen und locker auf den Fußballen bleiben.'
+    ],
+    mistakes: ['Die Arme bei den Schlägen ganz durchstrecken.', 'Die Deckung fallen lassen.']
+  },
+  {
+    id: 'strecksprunge', name: 'Strecksprünge', equipment: 'koerper', group: 'beine', type: 'bodyweight',
+    muscles: ['Oberschenkel', 'Gesäß', 'Waden', 'Sprungkraft'], settings: [],
+    steps: [
+      'Füße schulterbreit, in die halbe Kniebeuge gehen.',
+      'Die Arme mitschwingen und explosiv nach oben springen, der Körper streckt sich ganz.',
+      'Weich auf den Fußballen landen und direkt in die nächste Kniebeuge abfedern.'
+    ],
+    mistakes: ['Harte Landung mit gestreckten Beinen.', 'Die Knie fallen nach innen.']
+  },
+  {
+    id: 'step_ups', name: 'Step-ups auf die Box', equipment: 'kurzhantel', group: 'beine', pair: true, perSide: true, setup: 'Sprungbox und zwei Kurzhanteln',
+    muscles: ['Oberschenkel', 'Gesäß'], settings: ['Boxhöhe'],
+    steps: [
+      'Mit einer Kurzhantel in jeder Hand vor der Box stehen.',
+      'Einen Fuß ganz auf die Box stellen.',
+      'Über das vordere Bein hochdrücken, bis du aufrecht auf der Box stehst.',
+      'Kontrolliert zurücksteigen und die Seite wechseln.'
+    ],
+    mistakes: ['Mit dem hinteren Bein abstoßen.', 'Der Oberkörper kippt nach vorne.']
+  },
+  {
+    id: 'kb_clean_press', name: 'Kettlebell Clean & Press', equipment: 'kettlebell', group: 'schultern', perSide: true, setup: 'Kettlebell, einarmig im Wechsel',
+    muscles: ['Schultern', 'Gesäß', 'Rumpf', 'Trizeps'], settings: [],
+    steps: [
+      'Die Kettlebell steht zwischen den Füßen, mit einer Hand greifen.',
+      'Aus der Hüfte in einer fließenden Bewegung an die Schulter holen, die Kugel liegt außen am Unterarm.',
+      'Kurz stabilisieren und gerade über den Kopf drücken.',
+      'Zurück an die Schulter und nach unten führen. Nach jeder Wiederholung die Seite wechseln.'
+    ],
+    mistakes: ['Die Kugel schlägt hart auf den Unterarm.', 'Hohlkreuz beim Drücken.']
+  },
+  {
+    id: 'medball_seitwurf', name: 'Seitliche Medizinballwürfe an die Wand', equipment: 'medizinball', group: 'rumpf', perSide: true, setup: 'Medizinball 2 oder 3 kg, freie Wand',
+    muscles: ['Seitlicher Bauch', 'Rumpf', 'Schultern'], settings: [],
+    steps: [
+      'Seitlich zur Wand stehen, etwa einen Meter Abstand, den Ball auf Hüfthöhe halten.',
+      'Den Oberkörper von der Wand wegdrehen, die Knie leicht gebeugt.',
+      'Aus Hüfte und Rumpf explosiv zurückdrehen und den Ball gegen die Wand werfen.',
+      'Fangen, abfedern und weiterwerfen. Nach der Hälfte der Zeit die Seite wechseln.'
+    ],
+    mistakes: ['Nur aus den Armen werfen.', 'Zu schwerer Ball, hier zählt Tempo.']
   }
 ];
 
 const BY_ID = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
+
+export const isExercise = (id) => !!BY_ID[id];
 
 export function exById(id) {
   return BY_ID[id] || { id, name: id, equipment: 'maschine', group: 'brust', muscles: [], settings: [], steps: [], mistakes: [] };

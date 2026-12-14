@@ -1,7 +1,7 @@
 // Zentraler Zustand der App und alle Aktionen (Anmeldung, Navigation, Training, Pläne)
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { BUILTIN_PLANS } from './data/plans.js';
-import { exById, exType, exInc } from './data/exercises.js';
+import { exById, exType, exInc, isExercise } from './data/exercises.js';
 import { guessFocus, ROUTINE_CATALOG, defaultIds, baseValue } from './data/routines.js';
 import { SPORTS } from './data/sports.js';
 import {
@@ -276,12 +276,15 @@ export function buildItem(target, sessions = state.sessions) {
 export function startWorkout({ plan, dayIndex, partner }) {
   const day = plan.days[dayIndex];
   if (day.circuit) {
-    // Zirkel: Stationen auf Zeit; Gewichte vom letzten Zirkel
+    // Zirkel: Stationen auf Zeit; eigene getauschte Stationen der Person; Gewichte vom letzten Zirkel
+    const defaults = day.items.map((it) => it.ex);
+    const mine = state.profile?.circuits?.[day.id];
+    const ids = defaults.map((d, k) => (Array.isArray(mine) && mine.length === defaults.length && isExercise(mine[k]) ? mine[k] : d));
     const w = {
       id: uid(), mode: 'zirkel', planId: plan.id, planName: plan.name, dayId: day.id, dayName: day.name, focus: day.focus || 'ganzkoerper',
       startedAt: Date.now(), partnerUid: partner?.uid || '', partnerName: partner?.name || '', items: [],
       circuit: { ...day.circuit }, start: 0, run: null,
-      stations: day.items.map((it) => ({ ex: it.ex, w: lastStationWeight(it.ex, state.sessions) }))
+      defaults, stations: ids.map((ex) => ({ ex, w: lastStationWeight(ex, state.sessions) }))
     };
     setWorkout(w);
     return w;
@@ -433,6 +436,26 @@ export function setCircuit(patch) {
   });
 }
 export function setStationWeight(i, value) { updateWorkout((w) => { w.stations[i].w = value; }); }
+// Station tauschen: gilt für diesen Zirkel und wird für die Person gemerkt (für alle Programme mit diesem Zirkeltag)
+async function saveCircuitChoice() {
+  const w = state.workout;
+  const defaults = w.defaults || w.stations.map((s) => s.ex);
+  const ids = w.stations.map((s) => s.ex);
+  const isDefault = ids.every((id, k) => id === defaults[k]);
+  await saveProfile({ circuits: { ...(state.profile?.circuits || {}), [w.dayId]: isDefault ? null : ids } });
+}
+export async function swapStation(i, exId) {
+  const w = state.workout;
+  if (!w || w.mode !== 'zirkel' || w.run) return;
+  updateWorkout((x) => { x.stations[i] = { ex: exId, w: lastStationWeight(exId, state.sessions) }; });
+  await saveCircuitChoice();
+}
+export async function resetStations() {
+  const w = state.workout;
+  if (!w || w.mode !== 'zirkel' || w.run) return;
+  updateWorkout((x) => { const d = x.defaults || x.stations.map((s) => s.ex); x.stations = d.map((ex) => ({ ex, w: lastStationWeight(ex, state.sessions) })); });
+  await saveCircuitChoice();
+}
 function nextPhase(w, run) {
   const n = w.stations.length; const c = w.circuit;
   if (run.phase === 'work') {

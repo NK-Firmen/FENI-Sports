@@ -2,12 +2,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   useAppState, navigate, goTab, discardWorkout, setCircuit, setStationWeight, circuitStart, circuitTick,
-  circuitPause, circuitResume, circuitSkip, finishCircuit, circuitStationsDone
+  circuitPause, circuitResume, circuitSkip, finishCircuit, circuitStationsDone, swapStation, resetStations, toast
 } from '../state.js';
 import { Confirm, Sheet } from '../components/ui.jsx';
 import { IconBack, IconInfo, IconMinus, IconPlus, IconPlay, IconSkip } from '../components/Icons.jsx';
 import { exById, exType, EQUIPMENT } from '../data/exercises.js';
-import { circuitSeconds } from '../data/plans.js';
+import { circuitSeconds, CIRCUIT_OPTIONS } from '../data/plans.js';
 import { fmtClock, fmtNum, parseNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
 import { keepAwake } from '../lib/wakelock.js';
@@ -51,6 +51,7 @@ export function Circuit() {
   const [stop, setStop] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [weightOf, setWeightOf] = useState(null);
+  const [swapOf, setSwapOf] = useState(null);
   const sound = profile?.prefs?.sound !== false;
   const run = w.run;
   const active = !!run && run.phase !== 'done';
@@ -81,6 +82,9 @@ export function Circuit() {
   // ---------- Vor dem Start ----------
   if (!run) {
     const total = circuitSeconds(c, n);
+    const defaults = w.defaults || [];
+    const changed = defaults.some((d, k) => w.stations[k]?.ex !== d);
+    const doSwap = async (i, id) => { setSwapOf(null); await swapStation(i, id); toast(`${exById(id).name} ist jetzt Station ${i + 1}`); };
     return (
       <main class="screen has-actionbar">
         <div class="topbar">
@@ -114,7 +118,11 @@ export function Circuit() {
                 <span class="num center" style={{ width: '26px', fontSize: '20px', color: 'var(--red-text)', flex: 'none' }}>{i + 1}</span>
                 <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <span style={{ fontSize: '15px', fontWeight: 700 }}>{ex.name}</span>
-                  <span class="li-sub">{set || (ex.settings.length ? <button class="text-btn" style={{ minHeight: '28px', fontSize: '13px', padding: 0 }} onClick={() => navigate('exercise', { id: ex.id })}>{ex.settings[0]} speichern</button> : EQUIPMENT[ex.equipment])}</span>
+                  <span class="li-sub row" style={{ gap: '6px', flexWrap: 'wrap' }}>
+                    {set || (ex.settings.length ? <button class="text-btn" style={{ minHeight: '28px', fontSize: '13px', padding: 0 }} onClick={() => navigate('exercise', { id: ex.id })}>{ex.settings[0]} speichern</button> : EQUIPMENT[ex.equipment])}
+                    <span aria-hidden="true">·</span>
+                    <button class="text-btn" style={{ minHeight: '28px', fontSize: '13px', padding: 0 }} aria-label={`${ex.name} tauschen`} onClick={() => setSwapOf(i)}>Tauschen</button>
+                  </span>
                 </span>
                 {weighted && <><WeightInput value={st.w} label={`Gewicht ${ex.name}`} onCommit={(v) => setStationWeight(i, v)} /><span class="small muted" style={{ width: '40px', flex: 'none', lineHeight: 1.15 }}>{weightUnit(ex)}</span></>}
                 <button class="icon-btn plain" style={{ flex: 'none' }} aria-label={`Anleitung zu ${ex.name}`} onClick={() => navigate('exercise', { id: ex.id })}><IconInfo size={20} color="var(--text-2)" /></button>
@@ -122,6 +130,43 @@ export function Circuit() {
             );
           })}
         </ol>
+        {changed && <button class="text-btn mt-8" style={{ width: '100%', justifyContent: 'center' }} onClick={async () => { await resetStations(); toast('Stationen auf Standard zurückgesetzt'); }}>Stationen auf Standard zurücksetzen</button>}
+
+        {swapOf !== null && (() => {
+          const i = swapOf; const cur = w.stations[i].ex; const def = defaults[i];
+          const used = new Set(w.stations.map((x) => x.ex));
+          return (
+            <Sheet open onClose={() => setSwapOf(null)} title={`Station ${i + 1} tauschen`}>
+              <p class="small muted">Jetzt: {exById(cur).name}. Die App merkt sich deine Wahl für die Zirkel-Programme.</p>
+              {def && def !== cur && (
+                <button class="list-item mt-12" style={{ minHeight: '52px' }} onClick={() => doSwap(i, def)}>
+                  <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}><span class="li-sub">Standard</span><span class="li-title" style={{ fontSize: '15px' }}>{exById(def).name}</span></span>
+                </button>
+              )}
+              {CIRCUIT_OPTIONS.map((g) => {
+                const ids = g.ids.filter((id) => !used.has(id));
+                if (!ids.length) return null;
+                return (
+                  <section key={g.name} class="mt-16" aria-label={g.name}>
+                    <p class="label">{g.name}</p>
+                    <ul class="list mt-8">
+                      {ids.map((id) => { const e = exById(id); return (
+                        <li key={id}>
+                          <button class="list-item" style={{ minHeight: '52px' }} onClick={() => doSwap(i, id)}>
+                            <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+                              <span class="li-title" style={{ fontSize: '15px' }}>{e.name}</span>
+                              <span class="li-sub">{e.setup || EQUIPMENT[e.equipment]}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ); })}
+                    </ul>
+                  </section>
+                );
+              })}
+            </Sheet>
+          );
+        })()}
 
         <div class="actionbar"><button class="btn" onClick={() => { unlockAudio(); keepAwake(true); circuitStart(); if (sound) beep(1); }}><IconPlay /> Zirkel starten</button></div>
         <Confirm open={discard} onClose={() => setDiscard(false)} title="Zirkel abbrechen?" confirm="Abbrechen" text="Der Zirkel wird nicht gespeichert." onConfirm={discardWorkout} />
