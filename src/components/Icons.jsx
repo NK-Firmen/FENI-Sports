@@ -9,6 +9,8 @@ export const IconDown = (p) => <S {...p}><path d="m6 9 6 6 6-6" /></S>;
 export const IconClose = (p) => <S {...p}><path d="M6 6l12 12M18 6 6 18" /></S>;
 export const IconPlus = (p) => <S {...p}><path d="M12 5v14M5 12h14" /></S>;
 export const IconMinus = (p) => <S {...p}><path d="M5 12h14" /></S>;
+export const IconSkip = (p) => <S {...p}><path d="m6 6 8 6-8 6zM18 6v12" /></S>;
+export const IconRun = (p) => <S {...p}><circle cx="15" cy="4.5" r="1.8" /><path d="m9.5 9.5 3.5-2 3 3 3 1M12.5 7.5l-2 5.5 4 2.5-1 5.5M10.5 13l-3 1.5-3.5-.5" /></S>;
 export const IconCheck = (p) => <S width={2.6} {...p}><path d="m5 12 5 5 9-10" /></S>;
 export const IconHome = (p) => <S {...p}><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></S>;
 export const IconPlans = (p) => <S {...p}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 3h6v3H9zM9 11h6M9 15h4" /></S>;

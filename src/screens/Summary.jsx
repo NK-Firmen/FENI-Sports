@@ -48,6 +48,13 @@ export function Summary() {
         </section>
       ))}
 
+      {session.skipped?.length > 0 && (
+        <section class="card tight mt-8" aria-label="Übersprungen">
+          <p class="small muted">Übersprungen</p>
+          <p class="mt-4" style={{ fontSize: '15px' }}>{session.skipped.map((id) => exById(id).name).join(', ')}</p>
+        </section>
+      )}
+
       {!empty && (
         <section class="card mt-16" aria-label="Dehnen">
           <div class="between"><h2 class="h2">Jetzt dehnen</h2><span class="small muted">ca. 5 Min.</span></div>

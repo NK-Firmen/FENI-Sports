@@ -3,16 +3,17 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import { BUILTIN_PLANS } from './data/plans.js';
 import { exById, exType, exInc } from './data/exercises.js';
 import { guessFocus } from './data/routines.js';
+import { SPORTS } from './data/sports.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
-  mergeBests, computeBests, workOf, nextDayIndex, planWeek
+  mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart
 } from './lib/calc.js';
 
 const TABS = ['home', 'plans', 'progress', 'leaderboard'];
 
 let state = {
   boot: 'loading', authView: 'login', store: null, mode: null,
-  user: null, access: null, profile: null, members: [], sessions: [], plans: [],
+  user: null, access: null, profile: null, members: [], sessions: [], sports: [], plans: [],
   nav: [{ name: 'home', params: {} }], workout: null, toast: null, updateReady: false,
   board: null, lastSummary: null, error: null
 };
@@ -56,7 +57,7 @@ function setWorkout(w) { persistWorkout(w); setState({ workout: w }); }
 
 // ---------- Letzter Stand auf dem Handy, damit die App sofort startet ----------
 const SNAP_KEY = 'feni.snapshot';
-const SNAP_KEYS = ['access', 'profile', 'sessions', 'plans', 'members'];
+const SNAP_KEYS = ['access', 'profile', 'sessions', 'sports', 'plans', 'members'];
 function readSnapshot() {
   try {
     const s = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
@@ -66,11 +67,12 @@ function readSnapshot() {
 function clearSnapshot() { try { localStorage.removeItem(SNAP_KEY); } catch { /* egal */ } }
 function writeSnapshot() {
   if (state.mode !== 'firebase' || state.boot !== 'app' || !state.user || !state.profile) return;
-  const { user, access, profile, sessions, plans, members } = state;
-  const snap = { v: 1, user, access, profile, sessions, plans, members, savedAt: Date.now() };
+  const { user, access, profile, sessions, sports, plans, members } = state;
+  const snap = { v: 1, user, access, profile, sessions, sports, plans, members, savedAt: Date.now() };
   try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch {
     // Speicher voll: dann nur die letzten Monate merken
-    try { localStorage.setItem(SNAP_KEY, JSON.stringify({ ...snap, sessions: sessions.filter((s) => s.startedAt >= Date.now() - 120 * DAY) })); } catch { clearSnapshot(); }
+    const recent = (list) => list.filter((s) => s.startedAt >= Date.now() - 120 * DAY);
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify({ ...snap, sessions: recent(sessions), sports: recent(sports) })); } catch { clearSnapshot(); }
   }
 }
 let snapTimer = null;
@@ -85,7 +87,7 @@ export function boot(store) {
     store.assumeUser(snap.user.uid);
     setState({ user: snap.user });
     setState({
-      access: snap.access, profile: snap.profile, sessions: snap.sessions || [], plans: snap.plans || [], members: snap.members || [],
+      access: snap.access, profile: snap.profile, sessions: snap.sessions || [], sports: snap.sports || [], plans: snap.plans || [], members: snap.members || [],
       workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }]
     });
   }
@@ -114,19 +116,20 @@ async function loadEverything(store) {
   data.catch(() => { /* ohne Freischaltung dürfen die Daten nicht gelesen werden */ });
   const access = await store.getAccess();
   if (access.status !== 'member') return { access };
-  const [profile, sessions, plans, members] = await data;
-  return { access, profile, sessions, plans, members };
+  const [profile, all, plans, members] = await data;
+  const { sessions, sports } = splitSessions(all);
+  return { access, profile, sessions, sports, plans, members };
 }
 
 export async function enterApp() {
   const { store } = state;
   setState({ boot: 'loading' });
   try {
-    const { access, profile, sessions, plans, members } = await loadEverything(store);
+    const { access, profile, sessions, sports, plans, members } = await loadEverything(store);
     setState({ access });
     if (access.status === 'setup') { setState({ boot: 'auth', authView: 'setup' }); return; }
     if (access.status === 'denied') { setState({ boot: 'auth', authView: 'denied' }); return; }
-    setState({ profile, sessions, plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
+    setState({ profile, sessions, sports, plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
   } catch (err) {
     console.error(err);
     setState({ boot: 'auth', authView: 'error', error: store.errorText(err) });
@@ -136,14 +139,14 @@ export async function enterApp() {
 async function refreshInBackground() {
   const { store } = state;
   try {
-    const { access, profile, sessions, plans, members } = await loadEverything(store);
+    const { access, profile, sessions, sports, plans, members } = await loadEverything(store);
     if (state.boot !== 'app') return;
     if (access.status !== 'member') {
       clearSnapshot();
       setState({ access, boot: 'auth', authView: access.status === 'setup' ? 'setup' : 'denied' });
       return;
     }
-    setState({ access, profile, sessions, plans, members });
+    setState({ access, profile, sessions, sports, plans, members });
   } catch (err) {
     console.error(err); // ohne Netz bleibt der gespeicherte Stand stehen
   }
@@ -152,10 +155,10 @@ async function refreshInBackground() {
 export async function refreshData() {
   const { store } = state;
   try {
-    const [sessions, plans, members] = await Promise.all([
+    const [all, plans, members] = await Promise.all([
       store.listMySessions(Date.now() - 400 * DAY), store.listPlans().catch(() => state.plans), store.listMembers().catch(() => state.members)
     ]);
-    setState({ sessions, plans, members, board: null });
+    setState({ ...splitSessions(all), plans, members, board: null });
   } catch (err) { console.error(err); }
 }
 
@@ -248,7 +251,8 @@ export function buildItem(target, sessions = state.sessions) {
   const type = exType(ex);
   const sets = [];
   for (let i = 0; i < (target.sets || 3); i++) sets.push({ w: type === 'weight' ? prog.weight : (last?.sets?.[0]?.w || null), r: null, done: false });
-  return { ex: target.ex, target: { sets: target.sets || 3, min: target.min || 8, max: target.max || 12, rest: target.rest || 90 }, sets, prog, last, assist: last?.assist || '' };
+  // Frühere Stufen (leicht, mittel, stark) zählen jetzt einfach als „Mit Band“
+  return { ex: target.ex, target: { sets: target.sets || 3, min: target.min || 8, max: target.max || 12, rest: target.rest || 90 }, sets, prog, last, assist: last?.assist ? 'band' : '' };
 }
 
 export function startWorkout({ plan, dayIndex, partner }) {
@@ -275,6 +279,27 @@ function updateWorkout(fn) {
   setWorkout(w);
 }
 export function setIdx(i) { updateWorkout((w) => { w.idx = Math.max(0, Math.min(w.items.length - 1, i)); }); }
+
+// ---------- Übungen überspringen ----------
+// Offen ist eine Übung, die nicht übersprungen ist und noch Sätze ohne Haken hat
+export const isOpenItem = (it) => !it.skipped && it.sets.some((s) => !s.done && !s.warmup);
+export function nextOpenIndex(w, from) {
+  const n = w.items.length;
+  for (let k = 1; k < n; k++) { const j = (from + k) % n; if (isOpenItem(w.items[j])) return j; }
+  return -1;
+}
+// Übersprungen ohne einen geschafften Satz: so erscheint sie in der Zusammenfassung
+export const skippedItems = (w) => w.items.filter((it) => it.skipped && !it.sets.some((s) => s.done && !s.warmup));
+export function skipExercise(i) {
+  let target = -1;
+  updateWorkout((w) => {
+    w.items[i].skipped = true;
+    target = nextOpenIndex(w, i);
+    if (target >= 0) w.idx = target;
+  });
+  return target >= 0;
+}
+export function resumeExercise(i) { updateWorkout((w) => { w.items[i].skipped = false; w.idx = i; }); }
 export function updateSet(i, j, patch) { updateWorkout((w) => { Object.assign(w.items[i].sets[j], patch); }); }
 export function setAssist(i, value) { updateWorkout((w) => { w.items[i].assist = value; }); }
 export function toggleSet(i, j) {
@@ -286,6 +311,7 @@ export function toggleSet(i, j) {
     if (!(s.r > 0)) s.r = item.target.max;
     if (exType(ex) === 'weight' && !(s.w > 0)) s.w = item.prog?.weight || item.last?.sets?.[0]?.w || null;
     s.done = true;
+    item.skipped = false; // wer einen Satz abhakt, holt die Übung nach
     // Gewicht in die folgenden, noch offenen Sätze übernehmen
     for (let k = j + 1; k < item.sets.length; k++) {
       const n = item.sets[k];
@@ -330,11 +356,13 @@ export async function finishWorkout() {
     .filter((e) => e.sets.length);
   const prevBests = { ...computeBests(state.sessions), ...(state.profile?.bests || {}) };
   const prs = findRecords(exercises, prevBests);
+  const skipped = skippedItems(w).map((it) => it.ex);
   const session = {
     id: w.id, planId: w.planId, planName: w.planName, dayId: w.dayId, dayName: w.dayName, focus: w.focus,
     startedAt: w.startedAt, endedAt, durationSec: Math.round((endedAt - w.startedAt) / 1000),
     partnerUid: w.partnerUid, partnerName: w.partnerName, exercises,
-    volume: sessionVolume(exercises), setCount: sessionSetCount(exercises), prs
+    volume: sessionVolume(exercises), setCount: sessionSetCount(exercises), prs,
+    ...(skipped.length ? { skipped } : {})
   };
   // Hinweise für das nächste Mal
   const next = w.items.map((it) => {
@@ -359,12 +387,48 @@ export async function finishWorkout() {
   return session;
 }
 
+// ---------- Anderer Sport ----------
+// day im Format JJJJ-MM-TT; heute zählt mit der aktuellen Uhrzeit, frühere Tage mit 12 Uhr
+export async function saveSport({ sport, name, day, minutes }) {
+  const [y, m, d] = day.split('-').map(Number);
+  const now = new Date();
+  const isToday = y === now.getFullYear() && m === now.getMonth() + 1 && d === now.getDate();
+  const startedAt = isToday ? now.getTime() : new Date(y, m - 1, d, 12, 0, 0).getTime();
+  const label = sport === 'sonstiges' ? (name || '').trim() : SPORTS.find((s) => s.id === sport)?.name || 'Sport';
+  const entry = { id: uid(), kind: 'sport', sport, name: label, startedAt, durationSec: Math.round(minutes * 60), createdAt: Date.now() };
+  await state.store.saveSession(entry);
+  setState({ sports: [entry, ...state.sports].sort((a, b) => b.startedAt - a.startedAt), board: null });
+  return entry;
+}
+export async function deleteSport(id) {
+  await state.store.deleteSession(id);
+  setState({ sports: state.sports.filter((s) => s.id !== id), board: null });
+}
+
+// ---------- Wochen-Zwischenstand ----------
+// Gemerkt wird der Montag der Woche, in der er zuletzt gezeigt wurde
+const weeklyKey = () => `feni.weekly.${state.user?.uid || 'x'}`;
+export function weeklyRecapDue(now = Date.now()) {
+  const wk = weekStart(now);
+  let seen;
+  try { seen = Number(localStorage.getItem(weeklyKey())) || 0; } catch { return false; }
+  if (!seen) {
+    // Beim allerersten Mal nur merken: der erste Zwischenstand kommt in der nächsten Woche
+    try { localStorage.setItem(weeklyKey(), String(wk)); } catch { /* egal */ }
+    return false;
+  }
+  return seen < wk;
+}
+export function markWeeklySeen(now = Date.now()) {
+  try { localStorage.setItem(weeklyKey(), String(weekStart(now))); } catch { /* egal */ }
+}
+
 // ---------- Bestenliste ----------
 export async function loadBoard() {
   const since = Date.now() - 42 * DAY;
   const members = await state.store.listMembers().catch(() => state.members);
   const lists = await Promise.all(members.map((m) => state.store.listSessionsOf(m.uid, since).catch(() => [])));
-  const board = { at: Date.now(), members: members.map((m, i) => ({ ...m, sessions: lists[i] })) };
+  const board = { at: Date.now(), members: members.map((m, i) => ({ ...m, ...splitSessions(lists[i]) })) };
   setState({ board, members });
   return board;
 }

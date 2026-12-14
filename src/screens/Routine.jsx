@@ -6,6 +6,7 @@ import { WARMUPS, STRETCHES } from '../data/routines.js';
 import { exById } from '../data/exercises.js';
 import { fmtNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
+import { keepAwake } from '../lib/wakelock.js';
 
 // Gemeinsame Liste für Aufwärmen und Dehnen, mit Haken und Timer für Übungen auf Zeit
 function RoutineList({ items, done, setDone, sound }) {
@@ -18,13 +19,17 @@ function RoutineList({ items, done, setDone, sound }) {
       tick((x) => x + 1);
       if (Date.now() >= timer.endsAt) {
         const it = items[timer.i];
-        if (sound) beep(1);
-        if ((it.sides || 1) > timer.side) setTimer({ ...timer, side: timer.side + 1, endsAt: Date.now() + it.seconds * 1000 });
+        const more = (it.sides || 1) > timer.side;
+        if (sound) beep(more ? 1 : 2); // Seitenwechsel ein Ton, Ende zwei Töne wie bei der Pause
+        if (more) setTimer({ ...timer, side: timer.side + 1, endsAt: Date.now() + it.seconds * 1000 });
         else { setDone({ ...done, [timer.i]: true }); setTimer(null); }
       }
     }, 250);
     return () => clearInterval(id);
   }, [timer, done]);
+  // Solange ein Timer läuft, bleibt der Bildschirm an, damit der Ton am Ende auch kommt
+  const running = !!timer;
+  useEffect(() => { keepAwake(running); return () => keepAwake(false); }, [running]);
 
   return (
     <ol class="list mt-16" aria-label="Übungen">
@@ -44,7 +49,7 @@ function RoutineList({ items, done, setDone, sound }) {
             {isCur && (
               <div style={{ margin: '2px 0 10px 56px' }}>
                 <p class="small muted">{it.hint}</p>
-                {it.seconds && !running && <button class="text-btn" onClick={() => { unlockAudio(); setTimer({ i, side: 1, endsAt: Date.now() + it.seconds * 1000 }); }}><IconTimer size={18} color="var(--red-text)" /> Timer starten</button>}
+                {it.seconds && !running && <button class="text-btn" onClick={() => { unlockAudio(); keepAwake(true); setTimer({ i, side: 1, endsAt: Date.now() + it.seconds * 1000 }); }}><IconTimer size={18} color="var(--red-text)" /> Timer starten</button>}
               </div>
             )}
           </li>

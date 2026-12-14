@@ -186,7 +186,7 @@ export function nextDayIndex(plan, sessions, since) {
 }
 
 // ---------- Fortschritt ----------
-function weekStart(ts) {
+export function weekStart(ts) {
   const d = new Date(ts); const day = (d.getDay() + 6) % 7;
   d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - day);
   return d.getTime();
@@ -245,3 +245,30 @@ export function countThisMonth(sessions, now = Date.now()) {
   const start = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
   return sessions.filter((s) => s.startedAt >= start).length;
 }
+
+// ---------- Anderer Sport & aktive Zeit ----------
+// Anderer Sport liegt bei den Trainings, ist aber mit kind: 'sport' markiert und zählt nur in die aktive Zeit
+export const isSport = (s) => !!s && s.kind === 'sport';
+export function splitSessions(list = []) {
+  const sessions = []; const sports = [];
+  for (const s of list) (isSport(s) ? sports : sessions).push(s);
+  return { sessions, sports };
+}
+export const MAX_WORKOUT_SEC = 3 * 3600; // ein vergessenes, offenes Training zählt höchstens 3 Stunden
+export function activeSec(sessions = [], sports = [], from = 0, to = Infinity) {
+  let sum = 0;
+  for (const s of sessions) if (s.startedAt >= from && s.startedAt < to) sum += Math.min(s.durationSec || 0, MAX_WORKOUT_SEC);
+  for (const s of sports) if (s.startedAt >= from && s.startedAt < to) sum += s.durationSec || 0;
+  return sum;
+}
+export function fmtDuration(sec) {
+  const m = Math.round((sec || 0) / 60);
+  const h = Math.floor(m / 60); const r = m % 60;
+  if (!h) return `${r} Min.`;
+  return r ? `${h} Std. ${r} Min.` : `${h} Std.`;
+}
+export function monthStart(ts = Date.now(), offset = 0) {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth() + offset, 1).getTime();
+}
+export const monthName = (ts) => new Date(ts).toLocaleDateString('de-DE', { month: 'long' });

@@ -3,7 +3,7 @@ import { BUILTIN_PLANS } from '../data/plans.js';
 import { exById, exType, DEFAULT_INC } from '../data/exercises.js';
 import { DAY, roundTo, sessionVolume, sessionSetCount, findRecords, mergeBests, warmupSets, uid } from './calc.js';
 
-const KEY = 'feni.demo.v4';
+const KEY = 'feni.demo.v5';
 const ME = 'demo-alex';
 
 function load() { try { const raw = localStorage.getItem(KEY); return raw ? JSON.parse(raw) : null; } catch { return null; } }
@@ -20,11 +20,11 @@ const BASE = {
   kniebeuge: 86, rdl_lh: 70, beinpresse: 140, beinbeuger: 40, beinstrecker: 45, wadenheben_bp: 120, beinheben: 10
 };
 const PEOPLE = [
-  { uid: ME, name: 'Alex Beispiel', email: 'alex@beispiel.de', mult: 1, rate: 0.11, partner: 'Jonas', offset: 0 },
-  { uid: 'demo-jonas', name: 'Jonas', email: 'jonas@beispiel.de', mult: 1.05, rate: 0.08, partner: 'Alex', offset: 0 },
-  { uid: 'demo-lena', name: 'Lena', email: 'lena@beispiel.de', mult: 0.62, rate: 0.15, partner: 'Tim', offset: 1 },
-  { uid: 'demo-tim', name: 'Tim', email: 'tim@beispiel.de', mult: 0.9, rate: 0.065, partner: 'Lena', offset: 1 },
-  { uid: 'demo-max', name: 'Max', email: 'max@beispiel.de', mult: 1.15, rate: 0.035, partner: '', offset: 2 }
+  { uid: ME, name: 'Alex Beispiel', email: 'alex@beispiel.de', mult: 1, rate: 0.11, partner: 'Jonas', offset: 0, sport: ['padel', 'Padel', 90, 6] },
+  { uid: 'demo-jonas', name: 'Jonas', email: 'jonas@beispiel.de', mult: 1.05, rate: 0.08, partner: 'Alex', offset: 0, sport: ['padel', 'Padel', 90, 5] },
+  { uid: 'demo-lena', name: 'Lena', email: 'lena@beispiel.de', mult: 0.62, rate: 0.15, partner: 'Tim', offset: 1, sport: ['laufen', 'Laufen', 40, 3] },
+  { uid: 'demo-tim', name: 'Tim', email: 'tim@beispiel.de', mult: 0.9, rate: 0.065, partner: 'Lena', offset: 1, sport: ['radfahren', 'Radfahren', 60, 7] },
+  { uid: 'demo-max', name: 'Max', email: 'max@beispiel.de', mult: 1.15, rate: 0.035, partner: '', offset: 2, sport: ['spazieren', 'Spazieren', 45, 2] }
 ];
 
 function seed(now = Date.now()) {
@@ -76,13 +76,20 @@ function seed(now = Date.now()) {
         exercises, volume: sessionVolume(exercises), setCount: sessionSetCount(exercises), prs
       });
     });
+    // Anderer Sport: regelmäßig eine Sportart, dazu ab und zu Bouldern
+    const [sportId, sportLabel, minutes, every] = p.sport;
+    for (let d = 1 + p.offset; d <= 40; d += every + (r() < 0.3 ? 1 : 0)) {
+      const at = t0 - d * DAY + 3600000;
+      list.push({ id: `${p.uid}-sport-${d}`, kind: 'sport', sport: sportId, name: sportLabel, startedAt: at, durationSec: (minutes + Math.round((r() - 0.5) * 20)) * 60, createdAt: at });
+    }
+    if (r() < 0.6) { const at = t0 - (8 + p.offset * 3) * DAY; list.push({ id: `${p.uid}-boulder`, kind: 'sport', sport: 'bouldern', name: 'Bouldern', startedAt: at, durationSec: 100 * 60, createdAt: at }); }
     list.sort((a, b) => b.startedAt - a.startedAt);
     db.sessions[p.uid] = list;
     db.users[p.uid] = {
       name: p.name, email: p.email, createdAt: t0 - 60 * DAY,
       currentPlan: { id: 'ppl', startedAt: t0 - 15 * DAY - 6 * 3600000 },
       geraete: p.uid === ME ? { schulterpresse: { fields: { Sitzhöhe: '4', Griff: '2' } }, bankdruecken: { fields: { Ablage: 'Loch 7', Sicherheitsablage: 'Loch 3' } } } : {},
-      bests, prefs: { sound: true }, lastSessionAt: list[0]?.startedAt || null
+      bests, prefs: { sound: true }, lastSessionAt: list.find((x) => x.kind !== 'sport')?.startedAt || null
     };
   }
   const lena = PEOPLE[2]; const jonas = PEOPLE[1];

@@ -2,18 +2,18 @@ import { useEffect, useState } from 'preact/hooks';
 import { toast } from '../state.js';
 import {
   useAppState, navigate, goTab, setIdx, updateSet, toggleSet, addSet, removeSet, addExercise, removeExercise,
-  adjustRest, endRest, hideRest, finishWorkout, discardWorkout, setAssist
+  adjustRest, endRest, hideRest, finishWorkout, discardWorkout, setAssist,
+  skipExercise, resumeExercise, nextOpenIndex, isOpenItem, skippedItems
 } from '../state.js';
 import { TopBar, Sheet, Confirm, Redirect } from '../components/ui.jsx';
 import { ExercisePicker } from '../components/ExercisePicker.jsx';
-import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash } from '../components/Icons.jsx';
+import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash, IconSkip } from '../components/Icons.jsx';
 import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
 import { fmtNum, fmtClock, fmtSetShort, parseNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
 
-const ASSIST = [
-  { value: '', label: 'Ohne Band' }, { value: 'leicht', label: 'Band leicht' }, { value: 'mittel', label: 'Band mittel' }, { value: 'stark', label: 'Band stark' }
-];
+// Alle Bänder im Studio sind gleich stark
+const ASSIST = [{ value: '', label: 'Ohne Band' }, { value: 'band', label: 'Mit Band' }];
 
 function useTicker(ms = 500) {
   const [, setT] = useState(0);
@@ -89,11 +89,17 @@ export function Workout() {
   const lastWork = item.last?.sets || [];
   const settings = profile?.geraete?.[item.ex]?.fields || {};
   const settingText = Object.entries(settings).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
-  const next = workout.items[i + 1];
+  const adjNext = workout.items[i + 1]; // für die Pfeile: einfach die folgende Übung
+  const nextIdx = nextOpenIndex(workout, i); // für „Nächste Übung“: die nächste noch offene, nicht übersprungene
+  const next = nextIdx >= 0 ? workout.items[nextIdx] : null;
   const nextEx = next ? exById(next.ex) : null;
   const nextSettings = next ? Object.entries(profile?.geraete?.[next.ex]?.fields || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') : '';
   const workSetNo = (j) => item.sets.slice(0, j + 1).filter((s) => !s.warmup).length;
-  const allDone = workout.items.every((it) => it.sets.every((s) => s.done || s.warmup));
+  const skipped = skippedItems(workout);
+  const allDone = workout.items.every((it) => it.skipped || it.sets.every((s) => s.done || s.warmup));
+  const finishText = skipped.length
+    ? `Übersprungen: ${skipped.map((it) => exById(it.ex).name).join(', ')}. Über „Alle Übungen“ kannst du sie noch nachholen.${allDone ? '' : ' Gespeichert werden nur die abgehakten Sätze.'}`
+    : allDone ? 'Alle Sätze sind geschafft. Stark!' : 'Noch nicht alle Sätze sind abgehakt. Gespeichert werden nur die abgehakten Sätze.';
   const elapsed = (Date.now() - workout.startedAt) / 1000;
 
   const doFinish = async () => {
@@ -117,8 +123,13 @@ export function Workout() {
   const primary = () => {
     unlockAudio();
     if (currentJ >= 0) { tryToggle(currentJ); return; }
-    if (next) { setIdx(i + 1); window.scrollTo(0, 0); return; }
+    if (next) { setIdx(nextIdx); window.scrollTo(0, 0); return; }
     setFinishAsk(true);
+  };
+  const doSkip = () => {
+    unlockAudio();
+    const name = ex.name;
+    if (skipExercise(i)) { window.scrollTo(0, 0); toast(`${name} übersprungen`); } else setFinishAsk(true);
   };
   const primaryLabel = currentJ >= 0
     ? (item.sets[currentJ].warmup ? 'Aufwärmsatz abhaken' : `Satz ${workSetNo(currentJ)} abhaken`)
@@ -146,7 +157,7 @@ export function Workout() {
           <div class="row" style={{ gap: '6px' }}>
             <button class="icon-btn plain" style={{ width: '32px', height: '32px' }} aria-label="Vorige Übung" disabled={i === 0} onClick={() => setIdx(i - 1)}><IconBack size={18} color={i === 0 ? 'var(--line-strong)' : 'var(--text-2)'} /></button>
             <button class="text-btn" style={{ color: 'var(--text-2)', minHeight: '32px', fontSize: '13px' }} onClick={() => setOverview(true)}>Übung {i + 1} von {workout.items.length}</button>
-            <button class="icon-btn plain" style={{ width: '32px', height: '32px' }} aria-label="Nächste Übung" disabled={!next} onClick={() => setIdx(i + 1)}><IconNext size={18} color={next ? 'var(--text-2)' : 'var(--line-strong)'} /></button>
+            <button class="icon-btn plain" style={{ width: '32px', height: '32px' }} aria-label="Nächste Übung" disabled={!adjNext} onClick={() => setIdx(i + 1)}><IconNext size={18} color={adjNext ? 'var(--text-2)' : 'var(--line-strong)'} /></button>
           </div>
           <h1 class="display display-m" style={{ fontSize: '34px' }}>{ex.name}</h1>
           <p class="small muted mt-4" style={{ fontSize: '14px' }}>{EQUIPMENT[ex.equipment]} · {item.target.sets} Sätze · {item.target.min}–{item.target.max} {type === 'time' ? 'Sek.' : 'Wdh.'}{ex.perSide ? ' je Seite' : ''}{ex.pair ? ' · kg je Hantel' : ''}</p>
@@ -162,6 +173,16 @@ export function Workout() {
       ) : ex.settings.length ? (
         <button class="text-btn mt-4" style={{ fontSize: '14px' }} onClick={() => navigate('exercise', { id: ex.id })}>Einstellungen am Gerät speichern</button>
       ) : null}
+
+      {item.skipped && (
+        <section class="card hint mt-12" aria-label="Übersprungen">
+          <IconSkip size={22} color="var(--red-text)" />
+          <div class="grow">
+            <p style={{ lineHeight: 1.4 }}>Diese Übung hast du übersprungen.</p>
+            <button class="text-btn" style={{ minHeight: '36px' }} onClick={() => resumeExercise(i)}>Jetzt nachholen</button>
+          </div>
+        </section>
+      )}
 
       <section class="card hint mt-12" aria-label="Hinweis">
         {hint.up ? <IconUp size={22} color="var(--red-text)" /> : <IconInfo size={22} color="var(--red-text)" />}
@@ -206,10 +227,13 @@ export function Workout() {
             for (let k = item.sets.length - 1; k >= 0; k--) if (!item.sets[k].done) { removeSet(i, k); break; }
           }}><IconMinus size={18} /></button>
         </div>
+        {isOpenItem(item) && (
+          <button class="btn secondary mt-8" style={{ minHeight: '48px', fontSize: '15px' }} onClick={doSkip}><IconSkip size={18} /> Übung überspringen</button>
+        )}
       </section>
 
       {next && (
-        <button class="card tight mt-12" style={{ width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', color: '#fff' }} onClick={() => setIdx(i + 1)}>
+        <button class="card tight mt-12" style={{ width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: '12px', color: '#fff' }} onClick={() => setIdx(nextIdx)}>
           <span class="grow">
             <span class="small muted" style={{ display: 'block' }}>Als Nächstes</span>
             <span style={{ display: 'block', fontSize: '16px', fontWeight: 700 }}>{nextEx.name} · {next.target.sets} × {next.target.min}–{next.target.max}</span>
@@ -231,10 +255,10 @@ export function Workout() {
             const total = it.sets.filter((s) => !s.warmup).length;
             return (
               <li key={k} class="row">
-                <button class="list-item grow" style={{ minHeight: '56px', borderColor: k === i ? 'var(--red)' : undefined }} onClick={() => { setIdx(k); setOverview(false); }}>
+                <button class="list-item grow" style={{ minHeight: '56px', borderColor: k === i ? 'var(--red)' : undefined }} onClick={() => { if (it.skipped) resumeExercise(k); else setIdx(k); setOverview(false); }}>
                   <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-                    <span class="li-title" style={{ fontSize: '15px' }}>{e.name}</span>
-                    <span class="li-sub">{d} von {total} Sätzen</span>
+                    <span class="li-title" style={{ fontSize: '15px', color: it.skipped ? 'var(--text-2)' : undefined }}>{e.name}</span>
+                    <span class="li-sub">{it.skipped ? <span class="red-text">Übersprungen · antippen zum Nachholen</span> : `${d} von ${total} Sätzen`}</span>
                   </span>
                   {d === total && total > 0 && <IconCheck size={18} color="var(--red-text)" />}
                 </button>
@@ -248,7 +272,7 @@ export function Workout() {
       </Sheet>
       <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={addExercise} />
       <Confirm open={finishAsk} onClose={() => setFinishAsk(false)} title="Training beenden?" confirm="Beenden"
-        text={allDone ? 'Alle Sätze sind geschafft. Stark!' : 'Noch nicht alle Sätze sind abgehakt. Gespeichert werden nur die abgehakten Sätze.'}
+        text={finishText}
         onConfirm={doFinish} />
       <Confirm open={discardAsk} onClose={() => setDiscardAsk(false)} title="Training verwerfen?" confirm="Verwerfen" text="Die Sätze dieses Trainings werden nicht gespeichert." onConfirm={discardWorkout} />
     </main>

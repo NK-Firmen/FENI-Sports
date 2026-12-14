@@ -3,7 +3,7 @@ import { useAppState, loadBoard } from '../state.js';
 import { TabBar, Segmented, Sheet, Avatar, Bar, Empty } from '../components/ui.jsx';
 import { IconDown, IconInfo } from '../components/Icons.jsx';
 import { exById, exType } from '../data/exercises.js';
-import { progressPercent, countThisMonth, fmtNum, fmtBest, firstName } from '../lib/calc.js';
+import { progressPercent, countThisMonth, fmtNum, fmtBest, firstName, activeSec, fmtDuration, monthStart } from '../lib/calc.js';
 
 const MONTH = () => new Date().toLocaleDateString('de-DE', { month: 'long' });
 
@@ -29,6 +29,9 @@ export function Leaderboard() {
     rows = people.map((m) => ({ m, v: m.bests?.[exId]?.w ?? null, label: m.bests?.[exId] ? fmtBest(exById(exId), m.bests[exId]) : '–' }));
   } else if (tab === 'steigerung') {
     rows = people.map((m) => { const v = m.sessions ? progressPercent(m.sessions) : null; return { m, v, label: v === null ? 'zu wenig Daten' : `${v >= 0 ? '+' : ''}${fmtNum(v, 0)} %` }; });
+  } else if (tab === 'aktivitaet') {
+    const from = monthStart();
+    rows = people.map((m) => { const v = m.sessions ? activeSec(m.sessions, m.sports || [], from) : null; return { m, v, label: v === null ? '–' : fmtDuration(v) }; });
   } else {
     rows = people.map((m) => { const v = m.sessions ? countThisMonth(m.sessions) : null; return { m, v, label: v === null ? '–' : `${v}` }; });
   }
@@ -39,13 +42,13 @@ export function Leaderboard() {
   return (
     <main class="screen has-tabbar">
       <h1 class="display display-l">Bestenliste</h1>
-      <div class="mt-12"><Segmented label="Wertung" value={tab} onChange={setTab} options={[{ value: 'gewicht', label: 'Höchstgewicht' }, { value: 'steigerung', label: 'Steigerung' }, { value: 'trainings', label: 'Trainings' }]} /></div>
+      <div class="mt-12"><Segmented label="Wertung" cols={2} value={tab} onChange={setTab} options={[{ value: 'gewicht', label: 'Höchstgewicht' }, { value: 'steigerung', label: 'Steigerung' }, { value: 'trainings', label: 'Trainings' }, { value: 'aktivitaet', label: 'Aktivität' }]} /></div>
       {tab === 'gewicht' ? (
         <button class="btn secondary mt-8" style={{ minHeight: '44px', justifyContent: 'space-between', fontSize: '15px', padding: '0 12px' }} onClick={() => setPick(true)}>
           <span>{exById(exId).name}</span><IconDown size={18} color="var(--text-2)" />
         </button>
       ) : (
-        <p class="small muted mt-8">{tab === 'steigerung' ? 'Letzte 6 Wochen · alle Übungen im Schnitt' : `Trainings im ${MONTH()}`}</p>
+        <p class="small muted mt-8">{tab === 'steigerung' ? 'Letzte 6 Wochen · alle Übungen im Schnitt' : tab === 'aktivitaet' ? `Aktive Zeit im ${MONTH()} · Training und anderer Sport` : `Trainings im ${MONTH()}`}</p>
       )}
 
       {err && !board && tab !== 'gewicht' ? <Empty>{err}</Empty> : loading ? <Empty>Lade Bestenliste …</Empty> : (
@@ -72,7 +75,7 @@ export function Leaderboard() {
 
       <section class="card info mt-16">
         <IconInfo size={20} color="var(--text-2)" />
-        <p>{tab === 'steigerung' ? 'Hier zählt, wie stark du dich verbesserst, nicht wie viel du hebst. So haben alle die gleiche Chance.' : tab === 'gewicht' ? 'Der beste Satz, den jede Person in dieser Übung je eingetragen hat.' : 'Jedes gespeicherte Training in diesem Monat zählt.'}</p>
+        <p>{tab === 'steigerung' ? 'Hier zählt, wie stark du dich verbesserst, nicht wie viel du hebst. So haben alle die gleiche Chance.' : tab === 'gewicht' ? 'Der beste Satz, den jede Person in dieser Übung je eingetragen hat.' : tab === 'aktivitaet' ? 'Zählt die Dauer aller Trainings in diesem Monat und den eingetragenen anderen Sport wie Laufen oder Padel.' : 'Jedes gespeicherte Training in diesem Monat zählt.'}</p>
       </section>
 
       <Sheet open={pick} onClose={() => setPick(false)} title="Übung wählen">

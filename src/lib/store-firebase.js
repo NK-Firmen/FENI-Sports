@@ -130,7 +130,7 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
 
     async listMySessions(sinceTs) { return this.listSessionsOf(myUid(), sinceTs); },
     async listSessionsOf(uid, sinceTs) {
-      const q = query(sessionsCol(uid), where('startedAt', '>=', sinceTs), orderBy('startedAt', 'desc'), limit(500));
+      const q = query(sessionsCol(uid), where('startedAt', '>=', sinceTs), orderBy('startedAt', 'desc'), limit(1000));
       const snap = await getDocs(q);
       return snap.docs.map(withId);
     },

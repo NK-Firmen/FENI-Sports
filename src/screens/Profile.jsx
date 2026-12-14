@@ -7,7 +7,7 @@ import { firstName } from '../lib/calc.js';
 export const APP_VERSION = '1.0.0';
 
 export function Profile() {
-  const { profile, user, access, members, store, mode, sessions } = useAppState();
+  const { profile, user, access, members, store, mode, sessions, sports } = useAppState();
   const [editName, setEditName] = useState(false);
   const [name, setName] = useState(profile?.name || '');
   const [emails, setEmails] = useState(access?.group?.emails || []);
@@ -35,7 +35,7 @@ export function Profile() {
     saveEmails([...emails, m]);
   };
   const exportData = () => {
-    const blob = new Blob([JSON.stringify({ exportiertAm: new Date().toISOString(), profil: profile, trainings: sessions }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ exportiertAm: new Date().toISOString(), profil: profile, trainings: sessions, andererSport: sports }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `feni-sports-backup-${new Date().toISOString().slice(0, 10)}.json`;

@@ -1,7 +1,9 @@
-import { useState, useMemo } from 'preact/hooks';
-import { useAppState, navigate, goTab, currentPlanInfo, startWorkout, findPlan } from '../state.js';
+import { useState, useMemo, useEffect } from 'preact/hooks';
+import { useAppState, navigate, goTab, currentPlanInfo, startWorkout, findPlan, loadBoard, weeklyRecapDue, markWeeklySeen } from '../state.js';
 import { TabBar, Sheet, Avatar, Bar } from '../components/ui.jsx';
-import { IconPlans, IconChart, IconTrophy, IconMedal, IconPlay, IconFlame } from '../components/Icons.jsx';
+import { IconPlans, IconChart, IconTrophy, IconMedal, IconPlay, IconFlame, IconRun } from '../components/Icons.jsx';
+import { SportSheet } from '../components/SportSheet.jsx';
+import { WeeklyRecap, buildRecap } from '../components/WeeklyRecap.jsx';
 import { exById, exType } from '../data/exercises.js';
 import { FOCUS_LABEL } from '../data/routines.js';
 import { suggestNextPlanId } from '../data/plans.js';
@@ -25,9 +27,22 @@ function progressTeaser(sessions) {
 }
 
 export function Home() {
-  const { profile, sessions, workout, mode, members, user } = useAppState();
+  const { profile, sessions, sports, workout, mode, members, user } = useAppState();
   const info = currentPlanInfo();
   const [sheet, setSheet] = useState(false);
+  const [sportOpen, setSportOpen] = useState(false);
+  const [recap, setRecap] = useState(null);
+  // Einmal pro Woche, beim ersten Öffnen ab Montag: Zwischenstand als Ansporn
+  useEffect(() => {
+    if (!weeklyRecapDue()) return undefined;
+    let alive = true;
+    loadBoard().then((b) => {
+      if (!alive) return;
+      markWeeklySeen();
+      setRecap(buildRecap(b, user.uid, sessions, sports));
+    }).catch(() => { /* ohne Netz beim nächsten Öffnen */ });
+    return () => { alive = false; };
+  }, []);
   const latestPr = useMemo(() => {
     for (const s of sessions) if (s.prs && s.prs.length) return s.prs[0];
     return null;
@@ -62,7 +77,7 @@ export function Home() {
           <h2 class="display display-l mt-4">{nextDay.name}</h2>
           <p class="muted mt-4" style={{ fontSize: '15px' }}>{FOCUS_LABEL[nextDay.focus] || ''} · ca. {estimateMinutes(nextDay)} Min.</p>
           <div class="mt-12">
-            <div class="between small muted"><span>{info.plan.name}</span><span>Woche {Math.min(info.week, info.weeks)} von {info.weeks}</span></div>
+            <div class="between small muted" style={{ alignItems: 'flex-start' }}><span style={{ minWidth: 0 }}>{info.plan.name}</span><span class="nowrap">Woche {Math.min(info.week, info.weeks)} von {info.weeks}</span></div>
             <div class="mt-4"><Bar pct={(Math.min(info.week, info.weeks) / info.weeks) * 100} /></div>
           </div>
           {info.expired && (
@@ -72,6 +87,7 @@ export function Home() {
           )}
           {lastPartner && <div class="row mt-12"><Avatar name={lastPartner} size="s" /><span style={{ fontSize: '14px' }}>Zuletzt mit {lastPartner} trainiert</span></div>}
           <button class="btn mt-16" onClick={() => setSheet(true)}><IconPlay /> Training starten</button>
+          <button class="btn secondary mt-8" onClick={() => setSportOpen(true)}><IconRun size={20} /> Anderen Sport eintragen</button>
           {info.expired && <button class="btn secondary mt-8" onClick={() => goTab('plans')}>Neuen Plan wählen</button>}
         </section>
       ) : (
@@ -80,6 +96,7 @@ export function Home() {
           <h2 class="display display-m mt-4">Wähle deinen ersten Plan</h2>
           <p class="muted mt-8">Es gibt fertige Pläne für eure Geräte. Du kannst auch einen eigenen bauen.</p>
           <button class="btn mt-16" onClick={() => goTab('plans')}>Pläne ansehen</button>
+          <button class="btn secondary mt-8" onClick={() => setSportOpen(true)}><IconRun size={20} /> Anderen Sport eintragen</button>
         </section>
       )}
 
@@ -107,6 +124,8 @@ export function Home() {
       </div>
 
       {info && nextDay && <StartSheet open={sheet} onClose={() => setSheet(false)} info={info} />}
+      <SportSheet open={sportOpen} onClose={() => setSportOpen(false)} />
+      <WeeklyRecap recap={recap} onClose={() => setRecap(null)} />
       <TabBar active="home" />
     </main>
   );

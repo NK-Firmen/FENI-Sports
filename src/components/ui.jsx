@@ -79,9 +79,9 @@ export function Bar({ pct, tone }) {
   return <div class={`bar ${tone || ''}`}><span style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>;
 }
 
-export function Segmented({ options, value, onChange, label }) {
+export function Segmented({ options, value, onChange, label, cols }) {
   return (
-    <div class="segmented" role="group" aria-label={label}>
+    <div class="segmented" role="group" aria-label={label} style={cols ? { gridAutoFlow: 'row', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined}>
       {options.map((o) => (
         <button key={o.value} aria-pressed={value === o.value ? 'true' : 'false'} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}
