@@ -2,14 +2,15 @@ import { useAppState, navigate, goTab } from '../state.js';
 import { Redirect } from '../components/ui.jsx';
 import { IconClose, IconMedal, IconUp } from '../components/Icons.jsx';
 import { exById } from '../data/exercises.js';
-import { STRETCHES, FOCUS_LABEL } from '../data/routines.js';
+import { FOCUS_LABEL, routineItems, routineMinutes } from '../data/routines.js';
 import { fmtMinutes, fmtInt, fmtBest } from '../lib/calc.js';
 
 export function Summary() {
-  const { lastSummary } = useAppState();
+  const { lastSummary, profile } = useAppState();
   if (!lastSummary) return <Redirect />;
   const { session, next } = lastSummary;
-  const stretches = STRETCHES[session.focus] || STRETCHES.ganzkoerper;
+  const focus = session.focus || 'ganzkoerper';
+  const stretches = routineItems('stretch', focus, profile?.routines?.stretch?.[focus]);
   const empty = !session.exercises.length;
   return (
     <main class="screen has-actionbar">
@@ -57,7 +58,7 @@ export function Summary() {
 
       {!empty && (
         <section class="card mt-16" aria-label="Dehnen">
-          <div class="between"><h2 class="h2">Jetzt dehnen</h2><span class="small muted">ca. 5 Min.</span></div>
+          <div class="between"><h2 class="h2">Jetzt dehnen</h2><span class="small muted">ca. {routineMinutes(stretches)} Min.</span></div>
           <p class="small muted mt-4">Passend zu {FOCUS_LABEL[session.focus] || 'deinem Training'}</p>
           <ul class="divided mt-8">
             {stretches.map((s) => <li key={s.name} class="between" style={{ fontSize: '15px' }}><span>{s.name}</span><span class="small muted nowrap">{s.amount}</span></li>)}

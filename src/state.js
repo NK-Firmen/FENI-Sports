@@ -2,7 +2,7 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { BUILTIN_PLANS } from './data/plans.js';
 import { exById, exType, exInc } from './data/exercises.js';
-import { guessFocus } from './data/routines.js';
+import { guessFocus, ROUTINE_CATALOG, defaultIds, baseValue } from './data/routines.js';
 import { SPORTS } from './data/sports.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
@@ -235,6 +235,16 @@ export async function deletePlan(id) {
 export async function saveProfile(patch) {
   setState({ profile: { ...state.profile, ...patch } });
   await state.store.saveProfile(patch);
+}
+// Aufwärmen oder Dehnen pro Trainingsart anpassen; entspricht die Liste dem Standard, wird nichts Eigenes gespeichert
+export async function saveRoutine(kind, focus, list) {
+  const cat = ROUTINE_CATALOG[kind];
+  const clean = list.filter((x) => cat[x.id]).map((x) => ({ id: x.id, v: Math.round(Number(x.v)) || baseValue(cat[x.id]) }));
+  const def = defaultIds(kind, focus);
+  const isDefault = clean.length === def.length && clean.every((x, i) => x.id === def[i] && x.v === baseValue(cat[x.id]));
+  const routines = { ...(state.profile?.routines || {}) };
+  routines[kind] = { ...(routines[kind] || {}), [focus]: isDefault ? null : clean };
+  await saveProfile({ routines });
 }
 export async function saveGeraet(exId, data) {
   const geraete = { ...(state.profile.geraete || {}), [exId]: { ...(state.profile.geraete?.[exId] || {}), ...data } };

@@ -1,55 +1,91 @@
 // Aufwärmen (vor dem Training) und Dehnen (danach), passend zum Trainingstag.
-// amount: Anzeige; seconds: falls die Übung auf Zeit läuft
+// seconds: Übung auf Zeit (sides: 2 = je Seite); reps: Wiederholungen (per: z. B. „je Seite“).
+// Jede Person kann die Listen pro Trainingsart anpassen; gespeichert wird nur die Abweichung vom Standard.
 
 const W = {
-  armkreisen: { name: 'Armkreisen vor und zurück', amount: '30 s', seconds: 30, hint: 'Große Kreise, erst vorwärts, dann rückwärts.' },
-  pullAparts: { name: 'Band-Pull-Aparts', amount: '15 Wdh.', hint: 'Band vor der Brust auseinanderziehen, Schulterblätter zusammen.' },
-  dislocates: { name: 'Schulterkreisen mit Band', amount: '10 Wdh.', hint: 'Band weit greifen, Arme gestreckt über den Kopf nach hinten führen.' },
-  liegestuetze: { name: 'Liegestütze, langsam', amount: '10 Wdh.', hint: 'Ruhig und sauber, nicht bis zur Erschöpfung.' },
-  rotation: { name: 'Brustkorb-Rotation', amount: '8 je Seite', hint: 'Im Vierfüßlerstand eine Hand hinter den Kopf und den Ellbogen zur Decke drehen.' },
-  scapula: { name: 'Schulterblatt-Züge an der Stange', amount: '10 Wdh.', hint: 'Im Hang nur die Schulterblätter nach unten ziehen, Arme bleiben gestreckt.' },
-  katzeKuh: { name: 'Katze-Kuh', amount: '10 Wdh.', hint: 'Im Vierfüßlerstand den Rücken abwechselnd rund machen und durchhängen lassen.' },
-  hampelmann: { name: 'Hampelmann', amount: '60 s', seconds: 60, hint: 'Locker und gleichmäßig, um warm zu werden.' },
-  kniebeugen: { name: 'Kniebeugen ohne Gewicht', amount: '15 Wdh.', hint: 'Tief und kontrolliert, Fersen bleiben am Boden.' },
-  ausfall: { name: 'Ausfallschritte im Wechsel', amount: '8 je Seite', hint: 'Große Schritte, aufrechter Oberkörper.' },
-  hueftkreisen: { name: 'Hüftkreisen', amount: '10 je Richtung', hint: 'Hände in die Hüfte, große Kreise.' },
-  beinpendel: { name: 'Beinpendel', amount: '10 je Bein', hint: 'An der Wand abstützen und das Bein locker vor und zurück schwingen.' },
-  bruecke: { name: 'Beckenheben', amount: '15 Wdh.', hint: 'Auf dem Rücken, Füße aufgestellt, Hüfte hoch und Gesäß anspannen.' }
+  armkreisen: { name: 'Armkreisen vor und zurück', seconds: 30, hint: 'Große Kreise, erst vorwärts, dann rückwärts.' },
+  pullAparts: { name: 'Band-Pull-Aparts', reps: 15, hint: 'Band vor der Brust auseinanderziehen, Schulterblätter zusammen.' },
+  dislocates: { name: 'Schulterkreisen mit Band', reps: 10, hint: 'Band weit greifen, Arme gestreckt über den Kopf nach hinten führen.' },
+  liegestuetze: { name: 'Liegestütze, langsam', reps: 10, hint: 'Ruhig und sauber, nicht bis zur Erschöpfung.' },
+  rotation: { name: 'Brustkorb-Rotation', reps: 8, per: 'je Seite', hint: 'Im Vierfüßlerstand eine Hand hinter den Kopf und den Ellbogen zur Decke drehen.' },
+  scapula: { name: 'Schulterblatt-Züge an der Stange', reps: 10, hint: 'Im Hang nur die Schulterblätter nach unten ziehen, Arme bleiben gestreckt.' },
+  katzeKuh: { name: 'Katze-Kuh', reps: 10, hint: 'Im Vierfüßlerstand den Rücken abwechselnd rund machen und durchhängen lassen.' },
+  hampelmann: { name: 'Hampelmann', seconds: 60, hint: 'Locker und gleichmäßig, um warm zu werden.' },
+  kniebeugen: { name: 'Kniebeugen ohne Gewicht', reps: 15, hint: 'Tief und kontrolliert, Fersen bleiben am Boden.' },
+  ausfall: { name: 'Ausfallschritte im Wechsel', reps: 8, per: 'je Seite', hint: 'Große Schritte, aufrechter Oberkörper.' },
+  hueftkreisen: { name: 'Hüftkreisen', reps: 10, per: 'je Richtung', hint: 'Hände in die Hüfte, große Kreise.' },
+  beinpendel: { name: 'Beinpendel', reps: 10, per: 'je Bein', hint: 'An der Wand abstützen und das Bein locker vor und zurück schwingen.' },
+  bruecke: { name: 'Beckenheben', reps: 15, hint: 'Auf dem Rücken, Füße aufgestellt, Hüfte hoch und Gesäß anspannen.' },
+  schattenboxen: { name: 'Schattenboxen', seconds: 60, hint: 'Locker auf den Fußballen, schnelle gerade Schläge und Haken in die Luft. Arme nicht ganz durchstrecken.' },
+  medizinball: { name: 'Medizinball zuwerfen', seconds: 60, hint: 'Den 2- oder 3-kg-Ball vor der Brust zum Partner stoßen und wieder fangen. Allein gegen die Wand werfen.' },
+  armHinterKopf: { name: 'Arm hinter dem Kopf dehnen', seconds: 20, sides: 2, hint: 'Ellbogen hinter den Kopf und mit der anderen Hand sanft zur Mitte ziehen.' }
 };
 
-export const WARMUPS = {
-  push: [W.armkreisen, W.pullAparts, W.dislocates, W.liegestuetze, W.rotation],
-  pull: [W.armkreisen, W.pullAparts, W.scapula, W.katzeKuh, W.rotation],
-  beine: [W.hampelmann, W.kniebeugen, W.ausfall, W.hueftkreisen, W.beinpendel, W.bruecke],
-  ganzkoerper: [W.hampelmann, W.armkreisen, W.kniebeugen, W.pullAparts, W.ausfall, W.liegestuetze],
-  oberkoerper: [W.armkreisen, W.pullAparts, W.dislocates, W.scapula, W.liegestuetze],
-  unterkoerper: [W.hampelmann, W.kniebeugen, W.ausfall, W.hueftkreisen, W.bruecke]
+const WARMUP_DEFAULT = {
+  push: ['schattenboxen', 'armkreisen', 'pullAparts', 'dislocates', 'armHinterKopf', 'liegestuetze', 'medizinball', 'rotation'],
+  pull: ['armkreisen', 'pullAparts', 'scapula', 'armHinterKopf', 'katzeKuh', 'rotation'],
+  beine: ['hampelmann', 'kniebeugen', 'ausfall', 'hueftkreisen', 'beinpendel', 'bruecke'],
+  ganzkoerper: ['hampelmann', 'schattenboxen', 'armkreisen', 'kniebeugen', 'pullAparts', 'ausfall', 'liegestuetze', 'medizinball'],
+  oberkoerper: ['schattenboxen', 'armkreisen', 'pullAparts', 'dislocates', 'armHinterKopf', 'scapula', 'liegestuetze', 'medizinball'],
+  unterkoerper: ['hampelmann', 'kniebeugen', 'ausfall', 'hueftkreisen', 'bruecke']
 };
 
 const S = {
-  brust: { name: 'Brust an der Wand', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Unterarm an die Wand, Körper langsam wegdrehen.' },
-  schulter: { name: 'Schulter über Kreuz', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Arm vor der Brust zur anderen Seite ziehen.' },
-  trizeps: { name: 'Trizeps hinter dem Kopf', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Ellbogen hinter dem Kopf mit der anderen Hand nach unten ziehen.' },
-  bandBrust: { name: 'Brustkorb öffnen mit Band', amount: '10 Wdh.', hint: 'Band weit greifen und mit gestreckten Armen hinter den Körper führen.' },
-  haengen: { name: 'Locker hängen an der Stange', amount: '30 s', seconds: 30, hint: 'Schultern locker lassen und den Rücken lang werden lassen.' },
-  kind: { name: 'Kindhaltung, Arme nach vorne', amount: '45 s', seconds: 45, hint: 'Gesäß zu den Fersen, Arme weit nach vorne schieben.' },
-  bizeps: { name: 'Bizeps an der Wand', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Handfläche auf Schulterhöhe an die Wand, Körper wegdrehen.' },
-  nacken: { name: 'Nacken seitlich', amount: '20 s je Seite', seconds: 20, sides: 2, hint: 'Ohr Richtung Schulter, die andere Schulter sinkt nach unten.' },
-  quad: { name: 'Oberschenkel vorne im Stehen', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Ferse zum Gesäß ziehen, Knie zeigen nach unten.' },
-  beinbeuger: { name: 'Beinbeuger im Sitzen', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Ein Bein gestreckt, mit geradem Rücken nach vorne lehnen.' },
-  gesaess: { name: 'Gesäß über Kreuz', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Auf dem Rücken einen Knöchel aufs andere Knie legen und das Bein heranziehen.' },
-  waden: { name: 'Waden an der Wand', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Hinteres Bein gestreckt, Ferse bleibt am Boden.' },
-  hueftbeuger: { name: 'Hüftbeuger im Ausfallschritt', amount: '30 s je Seite', seconds: 30, sides: 2, hint: 'Hinteres Knie am Boden, Hüfte nach vorne schieben.' }
+  brust: { name: 'Brust an der Wand', seconds: 30, sides: 2, hint: 'Unterarm an die Wand, Körper langsam wegdrehen.' },
+  schulter: { name: 'Schulter über Kreuz', seconds: 30, sides: 2, hint: 'Arm vor der Brust zur anderen Seite ziehen.' },
+  trizeps: { name: 'Trizeps hinter dem Kopf', seconds: 30, sides: 2, hint: 'Ellbogen hinter dem Kopf mit der anderen Hand nach unten ziehen.' },
+  bandBrust: { name: 'Brustkorb öffnen mit Band', reps: 10, hint: 'Band weit greifen und mit gestreckten Armen hinter den Körper führen.' },
+  haengen: { name: 'Locker hängen an der Stange', seconds: 30, hint: 'Schultern locker lassen und den Rücken lang werden lassen.' },
+  kind: { name: 'Kindhaltung, Arme nach vorne', seconds: 45, hint: 'Gesäß zu den Fersen, Arme weit nach vorne schieben.' },
+  bizeps: { name: 'Bizeps an der Wand', seconds: 30, sides: 2, hint: 'Handfläche auf Schulterhöhe an die Wand, Körper wegdrehen.' },
+  nacken: { name: 'Nacken seitlich', seconds: 20, sides: 2, hint: 'Ohr Richtung Schulter, die andere Schulter sinkt nach unten.' },
+  quad: { name: 'Oberschenkel vorne im Stehen', seconds: 30, sides: 2, hint: 'Ferse zum Gesäß ziehen, Knie zeigen nach unten.' },
+  beinbeuger: { name: 'Beinbeuger im Sitzen', seconds: 30, sides: 2, hint: 'Ein Bein gestreckt, mit geradem Rücken nach vorne lehnen.' },
+  gesaess: { name: 'Gesäß über Kreuz', seconds: 30, sides: 2, hint: 'Auf dem Rücken einen Knöchel aufs andere Knie legen und das Bein heranziehen.' },
+  waden: { name: 'Waden an der Wand', seconds: 30, sides: 2, hint: 'Hinteres Bein gestreckt, Ferse bleibt am Boden.' },
+  hueftbeuger: { name: 'Hüftbeuger im Ausfallschritt', seconds: 30, sides: 2, hint: 'Hinteres Knie am Boden, Hüfte nach vorne schieben.' }
 };
 
-export const STRETCHES = {
-  push: [S.brust, S.schulter, S.trizeps, S.bandBrust],
-  pull: [S.haengen, S.kind, S.bizeps, S.nacken],
-  beine: [S.quad, S.beinbeuger, S.gesaess, S.waden, S.hueftbeuger],
-  ganzkoerper: [S.brust, S.kind, S.quad, S.beinbeuger, S.gesaess],
-  oberkoerper: [S.brust, S.schulter, S.haengen, S.trizeps, S.bizeps],
-  unterkoerper: [S.quad, S.beinbeuger, S.gesaess, S.waden, S.hueftbeuger]
+const STRETCH_DEFAULT = {
+  push: ['brust', 'schulter', 'trizeps', 'bandBrust'],
+  pull: ['haengen', 'kind', 'bizeps', 'nacken'],
+  beine: ['quad', 'beinbeuger', 'gesaess', 'waden', 'hueftbeuger'],
+  ganzkoerper: ['brust', 'kind', 'quad', 'beinbeuger', 'gesaess'],
+  oberkoerper: ['brust', 'schulter', 'haengen', 'trizeps', 'bizeps'],
+  unterkoerper: ['quad', 'beinbeuger', 'gesaess', 'waden', 'hueftbeuger']
 };
+
+for (const cat of [W, S]) for (const [id, it] of Object.entries(cat)) it.id = id;
+
+export const ROUTINE_CATALOG = { warmup: W, stretch: S };
+export const ROUTINE_DEFAULTS = { warmup: WARMUP_DEFAULT, stretch: STRETCH_DEFAULT };
+export const ROUTINE_TITLE = { warmup: 'Aufwärmen', stretch: 'Dehnen' };
+export const FOCUS_NAME = { push: 'Push', pull: 'Pull', beine: 'Beine', ganzkoerper: 'Ganzkörper', oberkoerper: 'Oberkörper', unterkoerper: 'Unterkörper' };
+
+export const unitText = (it) => (it.seconds ? `s${it.sides > 1 ? ' je Seite' : ''}` : it.per || 'Wdh.');
+export const amountText = (it) => `${it.seconds || it.reps} ${unitText(it)}`;
+export const baseValue = (it) => it.seconds || it.reps;
+
+export function defaultIds(kind, focus) {
+  const d = ROUTINE_DEFAULTS[kind];
+  return d[focus] || d.ganzkoerper;
+}
+// Die Liste einer Person: eigene Anpassung (Liste aus { id, v }) oder Standard
+export function routineItems(kind, focus, custom) {
+  const cat = ROUTINE_CATALOG[kind];
+  const list = Array.isArray(custom) && custom.length ? custom : defaultIds(kind, focus).map((id) => ({ id }));
+  return list.filter((x) => cat[x.id]).map((x) => {
+    const it = { ...cat[x.id] };
+    if (x.v > 0) { if (it.seconds) it.seconds = x.v; else it.reps = x.v; }
+    it.amount = amountText(it);
+    return it;
+  });
+}
+// Ungefähre Dauer: Zeit je Seite, etwa 3 Sekunden pro Wiederholung, dazu kurze Wechsel
+export function routineMinutes(items) {
+  const sec = items.reduce((t, it) => t + 15 + (it.seconds ? it.seconds * (it.sides || 1) : it.reps * 3 * (it.per ? 2 : 1)), 0);
+  return Math.max(1, Math.round(sec / 60));
+}
 
 export const FOCUS_LABEL = {
   push: 'Brust, Schultern, Trizeps',

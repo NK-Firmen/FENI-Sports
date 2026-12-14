@@ -254,7 +254,7 @@ export function splitSessions(list = []) {
   for (const s of list) (isSport(s) ? sports : sessions).push(s);
   return { sessions, sports };
 }
-export const MAX_WORKOUT_SEC = 3 * 3600; // ein vergessenes, offenes Training zählt höchstens 3 Stunden
+export const MAX_WORKOUT_SEC = 2 * 3600; // ein Training zählt höchstens 2 Stunden, auch wenn es nicht beendet wurde
 export function activeSec(sessions = [], sports = [], from = 0, to = Infinity) {
   let sum = 0;
   for (const s of sessions) if (s.startedAt >= from && s.startedAt < to) sum += Math.min(s.durationSec || 0, MAX_WORKOUT_SEC);

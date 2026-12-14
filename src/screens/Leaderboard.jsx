@@ -75,7 +75,7 @@ export function Leaderboard() {
 
       <section class="card info mt-16">
         <IconInfo size={20} color="var(--text-2)" />
-        <p>{tab === 'steigerung' ? 'Hier zählt, wie stark du dich verbesserst, nicht wie viel du hebst. So haben alle die gleiche Chance.' : tab === 'gewicht' ? 'Der beste Satz, den jede Person in dieser Übung je eingetragen hat.' : tab === 'aktivitaet' ? 'Zählt die Dauer aller Trainings in diesem Monat und den eingetragenen anderen Sport wie Laufen oder Padel.' : 'Jedes gespeicherte Training in diesem Monat zählt.'}</p>
+        <p>{tab === 'steigerung' ? 'Hier zählt, wie stark du dich verbesserst, nicht wie viel du hebst. So haben alle die gleiche Chance.' : tab === 'gewicht' ? 'Der beste Satz, den jede Person in dieser Übung je eingetragen hat.' : tab === 'aktivitaet' ? 'Zählt die Dauer aller Trainings in diesem Monat und den eingetragenen anderen Sport wie Laufen oder Padel. Ein Training zählt höchstens 2 Stunden.' : 'Jedes gespeicherte Training in diesem Monat zählt.'}</p>
       </section>
 
       <Sheet open={pick} onClose={() => setPick(false)} title="Übung wählen">

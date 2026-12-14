@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useAppState, navigate, goTab, back } from '../state.js';
 import { TopBar, Bar, Redirect } from '../components/ui.jsx';
-import { IconCheck, IconTimer } from '../components/Icons.jsx';
-import { WARMUPS, STRETCHES } from '../data/routines.js';
+import { IconCheck, IconTimer, IconEdit } from '../components/Icons.jsx';
+import { RoutineEditor } from '../components/RoutineEditor.jsx';
+import { routineItems, routineMinutes } from '../data/routines.js';
 import { exById } from '../data/exercises.js';
 import { fmtNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
@@ -38,7 +39,7 @@ function RoutineList({ items, done, setDone, sound }) {
         const running = timer && timer.i === i;
         const left = running ? Math.max(0, Math.ceil((timer.endsAt - Date.now()) / 1000)) : null;
         return (
-          <li key={it.name} aria-current={isCur ? 'step' : undefined} class="card tight" style={{ borderColor: isCur ? 'var(--red)' : undefined, padding: '4px 14px 4px 4px' }}>
+          <li key={it.id} aria-current={isCur ? 'step' : undefined} class="card tight" style={{ borderColor: isCur ? 'var(--red)' : undefined, padding: '4px 14px 4px 4px' }}>
             <div class="row">
               <button class="set-check" style={{ borderRadius: '50%', borderColor: done[i] ? 'var(--red)' : isCur ? 'var(--red)' : undefined }} aria-pressed={done[i] ? 'true' : 'false'} aria-label={`${it.name} ${done[i] ? 'erledigt' : 'als erledigt markieren'}`} onClick={() => setDone({ ...done, [i]: !done[i] })}>
                 {done[i] && <IconCheck size={20} color="#fff" />}
@@ -59,11 +60,22 @@ function RoutineList({ items, done, setDone, sound }) {
   );
 }
 
+// Liste der Person für diese Trainingsart; ändert sie sich, fängt das Abhaken neu an
+function usePersonalRoutine(kind, focus, profile, setDone) {
+  const items = routineItems(kind, focus, profile?.routines?.[kind]?.[focus]);
+  const listKey = items.map((it) => `${it.id}:${it.amount}`).join('|');
+  useEffect(() => { setDone({}); }, [listKey]);
+  return { items, listKey };
+}
+const EditButton = ({ onClick }) => <button class="text-btn" onClick={onClick}><IconEdit size={18} color="var(--red-text)" /> Anpassen</button>;
+
 export function WarmUp() {
   const { workout, profile } = useAppState();
   const [done, setDone] = useState({});
+  const [edit, setEdit] = useState(false);
+  const focus = workout?.focus || 'ganzkoerper';
+  const { items, listKey } = usePersonalRoutine('warmup', focus, profile, setDone);
   if (!workout) return <Redirect />;
-  const items = WARMUPS[workout.focus] || WARMUPS.ganzkoerper;
   const count = Object.values(done).filter(Boolean).length;
   const first = workout.items[0];
   const warmSets = first ? first.sets.filter((s) => s.warmup) : [];
@@ -72,10 +84,10 @@ export function WarmUp() {
   return (
     <main class="screen has-actionbar">
       <TopBar onBack={() => goTab('home')} right={<button class="text-btn" onClick={() => navigate('workout')}>Überspringen</button>} />
-      <h1 class="display display-l mt-8">Aufwärmen</h1>
-      <p class="muted mt-4">{workout.dayName} · Band und Körpergewicht · ca. 6 Min.</p>
+      <div class="between mt-8"><h1 class="display display-l">Aufwärmen</h1><EditButton onClick={() => setEdit(true)} /></div>
+      <p class="muted mt-4">{workout.dayName} · ca. {routineMinutes(items)} Min.</p>
       <div class="row mt-12"><div class="grow"><Bar pct={(count / items.length) * 100} /></div><span class="small muted nowrap">{count} von {items.length} erledigt</span></div>
-      <RoutineList items={items} done={done} setDone={setDone} sound={profile?.prefs?.sound !== false} />
+      <RoutineList key={listKey} items={items} done={done} setDone={setDone} sound={profile?.prefs?.sound !== false} />
       {warmSets.length > 0 && (
         <section class="card mt-16" aria-label="Aufwärmsätze">
           <div class="between"><h2 class="h2">Aufwärmsätze {ex.name.replace(/ \(.*\)/, '')}</h2><span class="small muted">automatisch</span></div>
@@ -92,6 +104,7 @@ export function WarmUp() {
         </section>
       )}
       <div class="actionbar"><button class="btn" onClick={() => navigate('workout')}>Weiter zum Training</button></div>
+      <RoutineEditor open={edit} onClose={() => setEdit(false)} kind="warmup" focus={focus} />
     </main>
   );
 }
@@ -99,17 +112,19 @@ export function WarmUp() {
 export function Stretch() {
   const { lastSummary, profile } = useAppState();
   const [done, setDone] = useState({});
+  const [edit, setEdit] = useState(false);
   const focus = lastSummary?.session?.focus || 'ganzkoerper';
-  const items = STRETCHES[focus] || STRETCHES.ganzkoerper;
+  const { items, listKey } = usePersonalRoutine('stretch', focus, profile, setDone);
   const count = Object.values(done).filter(Boolean).length;
   return (
     <main class="screen has-actionbar">
       <TopBar onBack={back} />
-      <h1 class="display display-l mt-8">Dehnen</h1>
-      <p class="muted mt-4">Ruhig atmen, nicht wippen · ca. 5 Min.</p>
+      <div class="between mt-8"><h1 class="display display-l">Dehnen</h1><EditButton onClick={() => setEdit(true)} /></div>
+      <p class="muted mt-4">Ruhig atmen, nicht wippen · ca. {routineMinutes(items)} Min.</p>
       <div class="row mt-12"><div class="grow"><Bar pct={(count / items.length) * 100} /></div><span class="small muted nowrap">{count} von {items.length} erledigt</span></div>
-      <RoutineList items={items} done={done} setDone={setDone} sound={profile?.prefs?.sound !== false} />
+      <RoutineList key={listKey} items={items} done={done} setDone={setDone} sound={profile?.prefs?.sound !== false} />
       <div class="actionbar"><button class="btn" onClick={() => goTab('home')}>{count === items.length ? 'Fertig' : 'Beenden'}</button></div>
+      <RoutineEditor open={edit} onClose={() => setEdit(false)} kind="stretch" focus={focus} />
     </main>
   );
 }
