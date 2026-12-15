@@ -8,7 +8,7 @@ import { WeeklyRecap, buildRecap } from '../components/WeeklyRecap.jsx';
 import { exById, exType } from '../data/exercises.js';
 import { FOCUS_LABEL } from '../data/routines.js';
 import { suggestNextPlanId, estimateDayMinutes } from '../data/plans.js';
-import { fmtDay, fmtNum, fmtClock, weeklySeries, DAY, fmtBest, firstName } from '../lib/calc.js';
+import { fmtDay, fmtNum, fmtClock, weeklySeries, DAY, fmtBest, firstName, planReview } from '../lib/calc.js';
 
 function progressTeaser(sessions) {
   const since = Date.now() - 56 * DAY;
@@ -25,6 +25,7 @@ function progressTeaser(sessions) {
 export function Home() {
   const { profile, sessions, sports, workout, mode, members, user } = useAppState();
   const info = currentPlanInfo();
+  const review = useMemo(() => (info && info.expired ? planReview(info.plan.id, sessions, info.startedAt) : null), [info && info.expired, info && info.plan.id, info && info.startedAt, sessions]);
   const [sheet, setSheet] = useState(false);
   const [sportOpen, setSportOpen] = useState(false);
   const [recap, setRecap] = useState(null);
@@ -80,12 +81,13 @@ export function Home() {
           </div>
           {info.expired && (
             <div class="card hint mt-12">
-              <span>Dein Plan ist durch. Zeit für neue Trainingsreize: Wie wäre es mit <strong>{findPlan(suggestNextPlanId(info.plan.id))?.name}</strong>?</span>
+              <span>Dein Plan ist durch.{review && review.avg !== null ? <> Im Schnitt hast du <strong>{review.avg >= 0 ? '+' : ''}{review.avg} %</strong> zugelegt.</> : ''} Zeit für neue Trainingsreize: Wie wäre es mit <strong>{findPlan(suggestNextPlanId(info.plan.id))?.name}</strong>?</span>
             </div>
           )}
           {lastPartner && <div class="row mt-12"><Avatar name={lastPartner} photo={lastPartnerPhoto} size="s" /><span style={{ fontSize: '14px' }}>Zuletzt mit {lastPartner} trainiert</span></div>}
           <button class="btn mt-16" onClick={() => setSheet(true)}><IconPlay /> Training starten</button>
           <button class="btn secondary mt-8" onClick={() => setSportOpen(true)}><IconRun size={20} /> Anderen Sport eintragen</button>
+          {info.expired && <button class="btn secondary mt-8" onClick={() => navigate('planreview')}><IconChart size={20} /> Planbilanz ansehen</button>}
           {info.expired && <button class="btn secondary mt-8" onClick={() => goTab('plans')}>Neuen Plan wählen</button>}
         </section>
       ) : (

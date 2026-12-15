@@ -200,6 +200,7 @@ export function weeklySeries(exId, sessions, metric, sinceTs) {
     if (!e) continue;
     let y;
     if (metric === 'volume') y = exType(ex) === 'weight' ? entryVolume(e) : workOf(e).reduce((n, x) => n + (x.r || 0), 0);
+    else if (metric === 'max') y = Math.round(Math.max(0, ...workOf(e).map((x) => e1rm(x.w, x.r))) * 2) / 2 || null;
     else {
       const b = bestOfSets(ex, workOf(e));
       y = b ? (exType(ex) === 'weight' ? b.w : b.r) : null;
@@ -284,4 +285,98 @@ export function lastStationWeight(exId, sessions = []) {
     if (st) return Number(st.w);
   }
   return null;
+}
+
+// ---------- Wiederholungsrekorde: die meisten Wiederholungen je Gewicht, schwerstes Gewicht zuerst ----------
+export function repRecords(exId, sessions) {
+  const best = new Map();
+  for (const s of sessions) {
+    const e = (s.exercises || []).find((x) => x.ex === exId);
+    if (!e) continue;
+    for (const x of workOf(e)) {
+      if (!(x.w > 0) || !(x.r > 0)) continue;
+      const cur = best.get(x.w);
+      if (!cur || x.r > cur.r || (x.r === cur.r && s.startedAt < cur.at)) best.set(x.w, { w: x.w, r: x.r, at: s.startedAt });
+    }
+  }
+  return [...best.values()].sort((a, b) => b.w - a.w);
+}
+
+// ---------- Muskelkarte ----------
+export const REGIONS = [
+  { id: 'brust', name: 'Brust' }, { id: 'schultern', name: 'Schultern' }, { id: 'bizeps', name: 'Bizeps' }, { id: 'trizeps', name: 'Trizeps' },
+  { id: 'unterarme', name: 'Unterarme' }, { id: 'bauch', name: 'Bauch & Rumpf' }, { id: 'ruecken', name: 'Oberer Rücken & Latissimus' },
+  { id: 'unterer_ruecken', name: 'Unterer Rücken' }, { id: 'gesaess', name: 'Gesäß' }, { id: 'beine_vorne', name: 'Oberschenkel vorne' },
+  { id: 'beine_hinten', name: 'Beinbeuger' }, { id: 'waden', name: 'Waden' }
+];
+const MUSCLE_REGION = {
+  Brust: 'brust', 'Obere Brust': 'brust', 'Vordere Schulter': 'schultern', 'Seitliche Schulter': 'schultern', 'Hintere Schulter': 'schultern', Schultern: 'schultern',
+  Bizeps: 'bizeps', Trizeps: 'trizeps', Unterarme: 'unterarme', Rumpf: 'bauch', Bauch: 'bauch', 'Gerader Bauch': 'bauch', 'Seitliche Bauchmuskeln': 'bauch',
+  'Seitlicher Bauch': 'bauch', 'Hüftbeuger': 'bauch', Latissimus: 'ruecken', 'Oberer Rücken': 'ruecken', 'Rücken': 'ruecken', 'Unterer Rücken': 'unterer_ruecken',
+  'Gesäß': 'gesaess', 'Oberschenkel vorne': 'beine_vorne', Oberschenkel: 'beine_vorne', 'Oberschenkel innen': 'beine_vorne', Beine: 'beine_vorne',
+  Beinbeuger: 'beine_hinten', Waden: 'waden'
+};
+// Pro Muskelgruppe: wann zuletzt trainiert und wie viele Sätze in den letzten 7 Tagen (Hauptmuskel zählt voll, die anderen halb)
+export function muscleStatus(sessions, now = Date.now()) {
+  const st = Object.fromEntries(REGIONS.map((r) => [r.id, { last: 0, sets: 0 }]));
+  for (const s of sessions) {
+    const exs = s.mode === 'zirkel' ? (s.stations || []).map((x) => ({ ex: x.ex, sets: [{}] })) : (s.exercises || []);
+    for (const e of exs) {
+      const ex = exById(e.ex);
+      if (!ex) continue;
+      const n = s.mode === 'zirkel' ? 1 : workOf(e).length;
+      if (!n) continue;
+      const seen = new Set();
+      (ex.muscles || []).forEach((m, k) => {
+        const r = MUSCLE_REGION[m];
+        if (!r || seen.has(r)) return;
+        seen.add(r);
+        if (s.startedAt > st[r].last) st[r].last = s.startedAt;
+        if (now - s.startedAt <= 7 * DAY) st[r].sets += k === 0 ? n : n / 2;
+      });
+    }
+  }
+  for (const r of Object.keys(st)) {
+    const h = st[r].last ? (now - st[r].last) / 3600000 : Infinity;
+    st[r].level = h < 48 ? 'frisch' : h < 72 ? 'fast' : 'erholt';
+    st[r].sets = Math.round(st[r].sets);
+  }
+  return st;
+}
+
+// ---------- Planbilanz: Trainings eines Plans im Zeitraum, je Übung erster und letzter Bestwert ----------
+export function planReview(planId, sessions, from, to = Infinity) {
+  const list = sessions.filter((s) => s.planId === planId && s.startedAt >= from && s.startedAt < to && s.mode !== 'zirkel').sort((a, b) => a.startedAt - b.startedAt);
+  const per = new Map();
+  for (const s of list) {
+    for (const e of s.exercises || []) {
+      const ex = exById(e.ex);
+      if (!ex) continue;
+      const b = bestOfSets(ex, workOf(e));
+      if (!b) continue;
+      const score = exType(ex) === 'weight' ? e1rm(b.w, b.r) : (b.r || 0) + (b.w || 0);
+      const cur = per.get(e.ex);
+      if (!cur) per.set(e.ex, { ex: e.ex, first: { ...b, at: s.startedAt, score }, last: { ...b, at: s.startedAt, score }, count: 1 });
+      else { cur.last = { ...b, at: s.startedAt, score }; cur.count += 1; }
+    }
+  }
+  const items = [...per.values()].filter((x) => x.count > 1).map((x) => ({ ...x, pct: x.first.score ? Math.round(((x.last.score - x.first.score) / x.first.score) * 100) : 0 }))
+    .sort((a, b) => b.pct - a.pct);
+  return {
+    sessions: list, count: list.length, volume: list.reduce((v, s) => v + (s.volume || 0), 0), sets: list.reduce((v, s) => v + (s.setCount || 0), 0),
+    items, avg: items.length ? Math.round(items.reduce((v, x) => v + x.pct, 0) / items.length) : null
+  };
+}
+// Frühere Plan-Durchgänge: zusammenhängende Trainings mit demselben Plan (ohne Einzeltage und freie Trainings).
+// cuts: Zeitpunkte, an denen ein Plan neu gestartet wurde – dort beginnt ein neuer Durchgang.
+export function planRuns(sessions, isPlanId, cuts = []) {
+  const list = sessions.filter((s) => s.planId && isPlanId(s.planId) && s.mode !== 'zirkel').sort((a, b) => a.startedAt - b.startedAt);
+  const runs = [];
+  for (const s of list) {
+    const last = runs[runs.length - 1];
+    const restarted = last && cuts.some((c) => c > last.to && c <= s.startedAt);
+    if (last && !restarted && last.planId === s.planId && s.startedAt - last.to < 21 * DAY) { last.to = s.startedAt; last.n += 1; }
+    else runs.push({ planId: s.planId, planName: s.planName, from: s.startedAt, to: s.startedAt, n: 1 });
+  }
+  return runs.filter((r) => r.n >= 3).reverse();
 }

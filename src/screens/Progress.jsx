@@ -2,9 +2,9 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAppState, navigate, back } from '../state.js';
 import { TabBar, TopBar, Sheet, Segmented, Empty } from '../components/ui.jsx';
 import { LineChart } from '../components/LineChart.jsx';
-import { IconDown, IconMedal } from '../components/Icons.jsx';
+import { IconDown, IconMedal, IconCalendar, IconBody, IconRuler, IconCamera, IconChart } from '../components/Icons.jsx';
 import { exById, exType } from '../data/exercises.js';
-import { weeklySeries, computeBests, fmtBest, fmtNum, fmtDate, relDay, DAY, workOf, fmtSetShort, bestOfSets } from '../lib/calc.js';
+import { weeklySeries, computeBests, fmtBest, fmtNum, fmtDate, relDay, DAY, workOf, fmtSetShort, bestOfSets, repRecords } from '../lib/calc.js';
 
 function usedExercises(sessions) {
   const count = {};
@@ -26,6 +26,27 @@ function RecordRow({ exId, best, fresh }) {
   );
 }
 
+const MORE = [
+  { id: 'calendar', label: 'Kalender', Icon: IconCalendar },
+  { id: 'muscles', label: 'Muskelkarte', Icon: IconBody },
+  { id: 'body', label: 'Körpermaße', Icon: IconRuler },
+  { id: 'photos', label: 'Fotos', Icon: IconCamera },
+  { id: 'planreview', label: 'Planbilanz', Icon: IconChart },
+  { id: 'records', label: 'Rekorde', Icon: IconMedal, gold: true }
+];
+function MoreTiles() {
+  return (
+    <nav class="mini-tiles mt-12" aria-label="Mehr Auswertungen">
+      {MORE.map(({ id, label, Icon, gold }) => (
+        <button key={id} class="mini-tile" onClick={() => navigate(id)}>
+          <Icon size={20} color={gold ? 'var(--gold)' : 'var(--red-text)'} />
+          <span>{label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 export function Progress() {
   const { sessions } = useAppState();
   const used = useMemo(() => usedExercises(sessions), [sessions]);
@@ -42,6 +63,8 @@ export function Progress() {
   const freshIds = new Set((sessions[0]?.prs || []).map((p) => p.ex));
   const recent = Object.entries(bests).sort((a, b) => b[1].at - a[1].at).slice(0, 4);
   const history = sessions.filter((s) => s.exercises.some((e) => e.ex === exId)).slice(0, 5);
+  const reps = useMemo(() => (type === 'weight' ? repRecords(exId, sessions).slice(0, 8) : []), [exId, sessions]);
+  const shownMetric = type === 'weight' ? metric : 'weight';
   const first = points[0]?.y; const lastY = points[points.length - 1]?.y;
   const diff = points.length > 1 ? lastY - first : null;
 
@@ -49,6 +72,7 @@ export function Progress() {
     return (
       <main class="screen has-tabbar">
         <h1 class="display display-l">Fortschritt</h1>
+        <MoreTiles />
         <Empty>Sobald du dein erstes Training gespeichert hast, siehst du hier deine Entwicklung und deine Rekorde.</Empty>
         <TabBar active="progress" />
       </main>
@@ -58,12 +82,11 @@ export function Progress() {
   return (
     <main class="screen has-tabbar">
       <h1 class="display display-l">Fortschritt</h1>
-      <div class="row mt-12" style={{ gap: '8px' }}>
-        <button class="btn secondary grow" style={{ minHeight: '44px', justifyContent: 'space-between', fontSize: '15px', padding: '0 12px' }} aria-label={`Übung wählen: ${ex.name}`} onClick={() => setPick(true)}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span><IconDown size={18} color="var(--text-2)" />
-        </button>
-        {type === 'weight' && <div style={{ width: '170px' }}><Segmented label="Kennzahl" value={metric} onChange={setMetric} options={[{ value: 'weight', label: 'Gewicht' }, { value: 'volume', label: 'Volumen' }]} /></div>}
-      </div>
+      <MoreTiles />
+      <button class="btn secondary mt-16" style={{ minHeight: '44px', justifyContent: 'space-between', fontSize: '15px', padding: '0 12px' }} aria-label={`Übung wählen: ${ex.name}`} onClick={() => setPick(true)}>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span><IconDown size={18} color="var(--text-2)" />
+      </button>
+      {type === 'weight' && <div class="mt-8"><Segmented label="Kennzahl" value={metric} onChange={setMetric} options={[{ value: 'weight', label: 'Gewicht' }, { value: 'max', label: 'Max. geschätzt' }, { value: 'volume', label: 'Volumen' }]} /></div>}
       <div class="chips mt-8">
         {[{ v: 56, l: '8 Wochen' }, { v: 182, l: '6 Monate' }, { v: 0, l: 'Alles' }].map((o) => (
           <button key={o.v} class="chip small" aria-pressed={range === o.v ? 'true' : 'false'} onClick={() => setRange(o.v)}>{o.l}</button>
@@ -71,8 +94,9 @@ export function Progress() {
       </div>
 
       <section class="card mt-12" aria-label="Verlauf">
-        <p class="small muted" style={{ fontSize: '14px', marginBottom: '8px' }}>{metric === 'volume' && type === 'weight' ? 'Volumen pro Woche (Gewicht × Wiederholungen)' : type === 'weight' ? 'Höchstgewicht pro Woche' : 'Beste Leistung pro Woche'}</p>
-        <LineChart points={points} unit={metric === 'volume' && type === 'weight' ? 'kg' : unit} />
+        <p class="small muted" style={{ fontSize: '14px', marginBottom: '8px' }}>{shownMetric === 'volume' ? 'Volumen pro Woche (Gewicht × Wiederholungen)' : shownMetric === 'max' ? 'Geschätztes Maximalgewicht für 1 Wiederholung' : type === 'weight' ? 'Höchstgewicht pro Woche' : 'Beste Leistung pro Woche'}</p>
+        <LineChart points={points} unit={shownMetric === 'volume' ? 'kg' : unit} />
+        {shownMetric === 'max' && <p class="small muted mt-8">Geschätzt aus deinem besten Satz der Woche: Gewicht × Wiederholungen. So siehst du Fortschritt auch, wenn du mehr Wiederholungen statt mehr Gewicht schaffst.</p>}
         {points.length > 1 && (
           <div class="stat-grid mt-12" style={{ gap: '8px' }}>
             <div><p class="num" style={{ fontSize: '22px' }}>{fmtNum(first)} {unit === 'Wdh.' ? '' : unit}</p><p class="small muted">Start</p></div>
@@ -81,6 +105,21 @@ export function Progress() {
           </div>
         )}
       </section>
+
+      {reps.length > 0 && (
+        <section class="card mt-12" aria-label="Wiederholungsrekorde">
+          <h2 class="h2" style={{ fontSize: '16px' }}>Wiederholungsrekorde</h2>
+          <p class="small muted mt-4">Die meisten Wiederholungen je Gewicht</p>
+          <ul class="divided mt-8">
+            {reps.map((x) => (
+              <li key={x.w} class="between">
+                <span class="num" style={{ fontSize: '18px' }}>{fmtNum(x.w)} kg × {x.r}</span>
+                <span class="small muted nowrap">{relDay(x.at)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {history.length > 0 && (
         <section class="mt-16" aria-label="Letzte Einheiten">

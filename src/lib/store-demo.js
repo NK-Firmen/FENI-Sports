@@ -139,6 +139,8 @@ export function createDemoStore() {
     async listSessionsOf(id, since) { return (db.sessions[id] || []).filter((s) => s.startedAt >= since).map((s) => ({ ...s })); },
     // Testversion: alles liegt schon auf dem Handy, darum immer der komplette Stand
     async syncSessions(id, { since }) { return { full: true, items: await this.listSessionsOf(id, since), mark: null }; },
+    async loadPrivate(name) { return (db.private && db.private[ME] && db.private[ME][name]) || null; },
+    async savePrivate(name, data) { db.private = db.private || {}; db.private[ME] = { ...(db.private[ME] || {}), [name]: data }; save(); },
     async saveSession(session) {
       const list = (db.sessions[ME] || []).filter((s) => s.id !== session.id);
       list.push(session); list.sort((a, b) => b.startedAt - a.startedAt);

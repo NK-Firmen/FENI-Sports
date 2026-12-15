@@ -10,13 +10,15 @@ import { ExerciseDetail } from './screens/ExerciseDetail.jsx';
 import { Plans, PlanDetail, Library } from './screens/Plans.jsx';
 import { PlanEditor } from './screens/PlanEditor.jsx';
 import { Progress, Records } from './screens/Progress.jsx';
+import { CalendarScreen, MuscleScreen, BodyScreen, PhotosScreen, PlanReviewScreen } from './screens/Insights.jsx';
 import { Leaderboard } from './screens/Leaderboard.jsx';
 import { Profile } from './screens/Profile.jsx';
 
 const SCREENS = {
   home: Home, warmup: WarmUp, workout: Workout, summary: Summary, stretch: Stretch,
   exercise: ExerciseDetail, plans: Plans, plan: PlanDetail, editor: PlanEditor, library: Library,
-  progress: Progress, records: Records, leaderboard: Leaderboard, profile: Profile
+  progress: Progress, records: Records, leaderboard: Leaderboard, profile: Profile,
+  calendar: CalendarScreen, muscles: MuscleScreen, body: BodyScreen, photos: PhotosScreen, planreview: PlanReviewScreen
 };
 
 function Loading() {

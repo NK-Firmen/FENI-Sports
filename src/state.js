@@ -15,7 +15,7 @@ let state = {
   boot: 'loading', authView: 'login', store: null, mode: null,
   user: null, access: null, profile: null, members: [], sessions: [], sports: [], plans: [],
   nav: [{ name: 'home', params: {} }], workout: null, toast: null, updateReady: false,
-  board: null, boardCache: null, sync: null, lastSummary: null, error: null
+  board: null, boardCache: null, sync: null, lastSummary: null, error: null, body: null
 };
 const listeners = new Set();
 let version = 0;
@@ -111,7 +111,7 @@ export function boot(store) {
   store.onAuth(async (user) => {
     if (!user) {
       clearSnapshot(); savedHere.clear();
-      setState({ boot: 'auth', authView: 'login', user: null, profile: null, sessions: [], sports: [], sync: null, board: null, boardCache: null });
+      setState({ boot: 'auth', authView: 'login', user: null, profile: null, sessions: [], sports: [], sync: null, board: null, boardCache: null, body: null });
       return;
     }
     if (snap && state.boot === 'app' && state.user && state.user.uid === user.uid && user.emailVerified) {
@@ -847,4 +847,40 @@ async function syncBoard({ members: known } = {}) {
   setState({ board, members, boardCache: next });
   importHandovers(people).catch((err) => console.error(err));
   return board;
+}
+
+// ---------- Körpermaße: nur für dich sichtbar (users/{uid}/private/koerper) ----------
+export const BODY_FIELDS = [
+  { id: 'gewicht', name: 'Gewicht', unit: 'kg' }, { id: 'bauch', name: 'Bauch', unit: 'cm' }, { id: 'brust', name: 'Brust', unit: 'cm' },
+  { id: 'oberarm', name: 'Oberarm', unit: 'cm' }, { id: 'oberschenkel', name: 'Oberschenkel', unit: 'cm' }
+];
+const bodyError = (err) => (err && (err.code === 'permission-denied' || /permission/i.test(String(err.message || ''))) ? 'rules' : 'offline');
+export async function loadBody() {
+  try {
+    const d = await state.store.loadPrivate('koerper');
+    setState({ body: { entries: (d?.entries || []).sort((a, b) => b.at - a.at), error: null } });
+  } catch (err) {
+    setState({ body: { entries: state.body?.entries || [], error: bodyError(err) } });
+  }
+}
+// Wie beim Training: nicht auf den Server warten (offline wird später übertragen), Ablehnung aber sofort anzeigen
+async function writeBody(entries) {
+  const before = state.body?.entries || [];
+  setState({ body: { entries, error: null } });
+  let failed = null;
+  const watched = Promise.resolve().then(() => state.store.savePrivate('koerper', { entries })).then(() => null, (err) => {
+    failed = err;
+    setState({ body: { entries: before, error: bodyError(err) } });
+  });
+  await Promise.race([watched, new Promise((r) => setTimeout(r, 1500))]);
+  if (failed) throw failed;
+}
+export async function saveBodyEntry(entry) {
+  const clean = { id: entry.id || uid(), at: entry.at || Date.now() };
+  for (const f of BODY_FIELDS) if (Number(entry[f.id]) > 0) clean[f.id] = Math.round(Number(entry[f.id]) * 10) / 10;
+  const entries = [clean, ...(state.body?.entries || []).filter((e) => e.id !== clean.id)].sort((a, b) => b.at - a.at);
+  await writeBody(entries);
+}
+export async function deleteBodyEntry(id) {
+  await writeBody((state.body?.entries || []).filter((e) => e.id !== id));
 }

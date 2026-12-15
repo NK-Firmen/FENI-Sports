@@ -4,6 +4,7 @@ rules_version = '2';
 // - Nur angemeldete Personen mit bestätigter E-Mail, die in der Gruppe freigeschaltet sind, sehen und schreiben Daten.
 // - Jede Person schreibt nur ihre eigenen Trainings und ihr eigenes Profil.
 // - Eigene Pläne kann nur die Person ändern oder löschen, die sie erstellt hat.
+// - Private Daten wie Körpermaße sieht und schreibt nur die Person selbst.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -47,6 +48,11 @@ service cloud.firestore {
       match /sessions/{sid} {
         allow read: if isMember();
         allow create, update, delete: if isMember() && request.auth.uid == uid;
+      }
+
+      // Nur für die Person selbst (z. B. Körpermaße): niemand sonst kann das lesen
+      match /private/{name} {
+        allow read, write: if isMember() && request.auth.uid == uid;
       }
     }
 

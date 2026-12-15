@@ -196,6 +196,12 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
       const { id, ...data } = plan;
       return fire(setDoc(doc(db, 'plans', id), { ...data, ownerUid: myUid(), updatedAt: Date.now() }));
     },
-    deletePlan(id) { return fire(deleteDoc(doc(db, 'plans', id))); }
+    deletePlan(id) { return fire(deleteDoc(doc(db, 'plans', id))); },
+    // Nur für dich selbst (z. B. Körpermaße): users/{uid}/private/{name}
+    async loadPrivate(name) {
+      const snap = await get1(doc(db, 'users', myUid(), 'private', name));
+      return snap.exists() ? snap.data() : null;
+    },
+    async savePrivate(name, data) { await setDoc(doc(db, 'users', myUid(), 'private', name), data); }
   };
 }
