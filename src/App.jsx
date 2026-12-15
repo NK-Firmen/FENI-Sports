@@ -13,6 +13,7 @@ import { Progress, Records } from './screens/Progress.jsx';
 import { CalendarScreen, MuscleScreen, BodyScreen, PhotosScreen, PlanReviewScreen } from './screens/Insights.jsx';
 import { ErfolgeScreen } from './screens/Erfolge.jsx';
 import { RueckblickScreen } from './screens/Rueckblick.jsx';
+import { PainScreen, PainRoutineScreen, BalanceScreen } from './screens/Koerpercheck.jsx';
 import { Leaderboard } from './screens/Leaderboard.jsx';
 import { Profile } from './screens/Profile.jsx';
 
@@ -21,7 +22,8 @@ const SCREENS = {
   exercise: ExerciseDetail, plans: Plans, plan: PlanDetail, editor: PlanEditor, library: Library,
   progress: Progress, records: Records, leaderboard: Leaderboard, profile: Profile,
   calendar: CalendarScreen, muscles: MuscleScreen, body: BodyScreen, photos: PhotosScreen, planreview: PlanReviewScreen,
-  erfolge: ErfolgeScreen, rueckblick: RueckblickScreen
+  erfolge: ErfolgeScreen, rueckblick: RueckblickScreen,
+  schmerzen: PainScreen, schmerzuebungen: PainRoutineScreen, balance: BalanceScreen
 };
 
 function Loading() {

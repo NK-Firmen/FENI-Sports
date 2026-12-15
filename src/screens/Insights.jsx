@@ -104,9 +104,16 @@ export function CalendarScreen() {
 const LEVEL_COLOR = { frisch: 'var(--red)', fast: 'var(--gold)', erholt: '#4a4d57', nie: '#2b2d33' };
 const LEVEL_TEXT = { nie: 'noch nicht trainiert' };
 const MAIN = ['brust', 'ruecken', 'schultern', 'beine_vorne', 'beine_hinten', 'gesaess', 'bauch'];
-const NEUTRAL = '#33353c';
+export const NEUTRAL = '#33353c';
+// Eine Form der Figur zeichnen
+export function Shape({ shape: [t, , a], fill }) {
+  if (t === 'circle') return <circle {...a} fill={fill} />;
+  if (t === 'ellipse') return <ellipse {...a} fill={fill} />;
+  if (t === 'path') return <path {...a} fill={fill} />;
+  return <rect {...a} fill={fill} />;
+}
 const R = (x, y, w, h, rx, r = null) => ['rect', r, { x, y, width: w, height: h, rx }];
-function front(o) {
+export function front(o) {
   const abs = [];
   for (let k = 0; k < 3; k++) { abs.push(R(o + 57, 75 + k * 16, 17, 14, 4, 'bauch'), R(o + 76, 75 + k * 16, 17, 14, 4, 'bauch')); }
   return [
@@ -122,7 +129,7 @@ function front(o) {
     R(o + 53, 250, 19, 8, 4), R(o + 78, 250, 19, 8, 4)
   ];
 }
-function backView(o) {
+export function backView(o) {
   const P = (d, r) => ['path', r, { d, transform: `translate(${o} 0)` }];
   return [
     ['circle', null, { cx: o + 75, cy: 20, r: 13 }], R(o + 69, 32, 12, 9, 3),

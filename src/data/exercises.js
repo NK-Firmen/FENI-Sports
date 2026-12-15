@@ -581,6 +581,30 @@ export const EXERCISES = [
     mistakes: ['Hohlkreuz, weil das Bein zu hoch geht.', 'Mit Schwung arbeiten.'],
     tip: 'Zu leicht? Eine kleine Kurzhantel in die Kniekehle klemmen.'
   },
+  {
+    id: 'bird_dog', name: 'Bird Dog (Vierfüßlerstand)', equipment: 'koerper', group: 'rumpf', type: 'bodyweight', perSide: true, setup: 'auf der Matte',
+    muscles: ['Unterer Rücken', 'Rumpf', 'Gesäß'], settings: [],
+    steps: [
+      'In den Vierfüßlerstand gehen, die Hände unter den Schultern, die Knie unter der Hüfte.',
+      'Den rechten Arm nach vorne und das linke Bein nach hinten strecken, bis beide waagerecht sind.',
+      'Kurz halten. Der Rücken bleibt gerade, das Becken kippt nicht zur Seite.',
+      'Langsam zurück und die Seite wechseln. Jede Seite zählt einzeln.'
+    ],
+    mistakes: ['Hohlkreuz, weil das Bein zu hoch geht.', 'Das Becken dreht sich zur Seite.', 'Zu schnell.'],
+    tip: 'Stell dir ein Glas Wasser auf deinem unteren Rücken vor, das nicht umfallen darf.'
+  },
+  {
+    id: 'superman', name: 'Rückenstrecken am Boden (Superman)', equipment: 'koerper', group: 'rumpf', type: 'bodyweight', setup: 'auf der Matte',
+    muscles: ['Unterer Rücken', 'Gesäß', 'Oberer Rücken'], settings: [],
+    steps: [
+      'Auf den Bauch legen, die Arme nach vorne strecken, die Stirn zeigt zum Boden.',
+      'Arme, Brust und Beine gleichzeitig ein paar Zentimeter anheben.',
+      'Zwei Sekunden halten, der Blick bleibt zum Boden gerichtet.',
+      'Langsam ablegen und kurz entspannen.'
+    ],
+    mistakes: ['Den Kopf in den Nacken legen.', 'Zu hoch heben und ins Hohlkreuz gehen.', 'Mit Schwung arbeiten.'],
+    tip: 'Eine kleine Bewegung reicht. Wenn der untere Rücken dabei zwickt, nimm lieber Bird Dog.'
+  },
   // ---------- Medizinball & Band ----------
   {
     id: 'russian_twists', name: 'Russian Twists', equipment: 'medizinball', group: 'rumpf', setup: 'Medizinball 2, 3 oder 7 kg',

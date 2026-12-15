@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from 'preact/hooks';
-import { useAppState, navigate, goTab, currentPlanInfo, findPlan, loadBoard, weeklyRecapDue, markWeeklySeen } from '../state.js';
+import { useAppState, navigate, goTab, currentPlanInfo, findPlan, loadBoard, weeklyRecapDue, markWeeklySeen, currentPains } from '../state.js';
+import { painHits } from '../lib/pain.js';
+import { painLabel } from '../data/pain.js';
 import { TabBar, Avatar, Bar } from '../components/ui.jsx';
 import { reviewSeason } from '../lib/rueckblick.js';
 import { reviewSeen, markReviewSeen } from './Rueckblick.jsx';
@@ -25,7 +27,7 @@ function progressTeaser(sessions) {
 }
 
 export function Home() {
-  const { profile, sessions, sports, workout, mode, members, user } = useAppState();
+  const { profile, sessions, sports, workout, mode, members, user, pain } = useAppState();
   const info = currentPlanInfo();
   const review = useMemo(() => (info && info.expired ? planReview(info.plan.id, sessions, info.startedAt) : null), [info && info.expired, info && info.plan.id, info && info.startedAt, sessions]);
   const [sheet, setSheet] = useState(false);
@@ -80,6 +82,13 @@ export function Home() {
           <div class="between"><p class="label">Nächstes Training</p><p class="small red-text" style={{ fontWeight: 600 }}>Tag {info.nextIdx + 1} von {info.plan.days.length}</p></div>
           <h2 class="display display-l mt-4">{nextDay.name}</h2>
           <p class="muted mt-4" style={{ fontSize: '15px' }}>{nextDay.circuit ? `Zirkel · ${nextDay.items.length} Stationen` : FOCUS_LABEL[nextDay.focus] || ''} · ca. {estimateDayMinutes(nextDay)} Min.</p>
+          {(() => {
+            const pains = pain ? currentPains() : [];
+            const hit = nextDay.items.map((it) => it.ex).filter((id) => painHits(id, pains).length);
+            if (!hit.length) return null;
+            const where = [...new Set(hit.flatMap((id) => painHits(id, pains).map((h) => painLabel(h.area, h.side))))].join(', ');
+            return <button class="schonung-line mt-8" onClick={() => navigate('schmerzen')}>Schonung: {hit.length === 1 ? '1 Übung belastet' : `${hit.length} Übungen belasten`} {where}</button>;
+          })()}
           <div class="mt-12">
             <div class="between small muted" style={{ alignItems: 'flex-start' }}><span style={{ minWidth: 0 }}>{info.plan.name}</span><span class="nowrap">Woche {Math.min(info.week, info.weeks)} von {info.weeks}</span></div>
             <div class="mt-4"><Bar pct={(Math.min(info.week, info.weeks) / info.weeks) * 100} /></div>

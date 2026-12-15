@@ -1,5 +1,8 @@
 import { useState } from 'preact/hooks';
-import { useAppState, navigate, back, allPlans, singleDays, findPlan, currentPlanInfo, startPlan, deletePlan, goTab } from '../state.js';
+import { useAppState, navigate, back, allPlans, singleDays, findPlan, currentPlanInfo, startPlan, deletePlan, goTab, currentPains } from '../state.js';
+import { painHits, avoidAreas } from '../lib/pain.js';
+import { alternativesFor } from '../lib/balance.js';
+import { painLabel } from '../data/pain.js';
 import { TabBar, TopBar, Bar, Confirm, Avatar } from '../components/ui.jsx';
 import { IconPlus, IconNext, IconBook, IconSearch, IconPlay } from '../components/Icons.jsx';
 import { StartSheet } from '../components/StartSheet.jsx';
@@ -88,7 +91,15 @@ export function Plans() {
 }
 
 export function PlanDetail({ id }) {
-  const { user, profile } = useAppState();
+  const { user, profile, pain } = useAppState();
+  const pains = pain ? currentPains() : [];
+  // Übung belastet einen schmerzenden Bereich: Hinweis und Tauschvorschlag
+  const schonung = (exId) => {
+    const h = painHits(exId, pains);
+    if (!h.length) return null;
+    const alt = alternativesFor(exId, avoidAreas(pains))[0];
+    return <span class="small schonung-text">Belastet {h.map((x) => painLabel(x.area, x.side)).join(', ')}{alt ? ` · Tauschvorschlag: ${exById(alt).name}` : ''}</span>;
+  };
   const plan = findPlan(id);
   const [ask, setAsk] = useState(false);
   const [del, setDel] = useState(false);
@@ -119,7 +130,7 @@ export function PlanDetail({ id }) {
                   <li key={n}>
                     <button class="row grow" style={{ border: 0, background: 'transparent', color: '#fff', padding: '6px 0', textAlign: 'left', minHeight: '44px' }} onClick={() => navigate('exercise', { id: it.ex })}>
                       <span class="num red-text" style={{ width: '24px', fontSize: '17px' }}>{n + 1}</span>
-                      <span class="grow" style={{ fontSize: '15px' }}>{exById(it.ex).name}</span>
+                      <span class="grow" style={{ fontSize: '15px', display: 'flex', flexDirection: 'column' }}><span>{exById(it.ex).name}</span>{schonung(it.ex)}</span>
                     </button>
                   </li>
                 ))}
@@ -132,7 +143,7 @@ export function PlanDetail({ id }) {
               return (
                 <li key={n}>
                   <button class="row grow" style={{ border: 0, background: 'transparent', color: '#fff', padding: '6px 0', textAlign: 'left', minHeight: '44px' }} onClick={() => navigate('exercise', { id: it.ex })}>
-                    <span class="grow" style={{ fontSize: '15px' }}>{ex.name}</span>
+                    <span class="grow" style={{ fontSize: '15px', display: 'flex', flexDirection: 'column' }}><span>{ex.name}</span>{schonung(it.ex)}</span>
                     <span class="small muted nowrap">{it.sets} × {it.min}–{it.max}{ex.type === 'time' ? ' s' : ''}</span>
                   </button>
                 </li>

@@ -10,7 +10,7 @@ import { beep, unlockAudio } from '../lib/sound.js';
 import { keepAwake } from '../lib/wakelock.js';
 
 // Gemeinsame Liste für Aufwärmen und Dehnen, mit Haken und Timer für Übungen auf Zeit
-function RoutineList({ items, done, setDone, sound }) {
+export function RoutineList({ items, done, setDone, sound }) {
   const current = items.findIndex((_, i) => !done[i]);
   const [timer, setTimer] = useState(null); // { i, endsAt, side }
   const [, tick] = useState(0);

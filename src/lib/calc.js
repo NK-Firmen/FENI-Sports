@@ -81,9 +81,11 @@ export function fmtBest(ex, b) {
 export function fmtSetShort(ex, s) {
   if (!s) return '–';
   const t = exType(ex);
-  if (t === 'weight') return `${fmtNum(s.w)} × ${s.r}`;
-  if (t === 'time') return `${s.r} s`;
-  return s.w ? `+${fmtNum(s.w)} × ${s.r}` : `${s.r} Wdh.`;
+  // Einseitig mit beiden Seiten: links/rechts
+  const r = s.rL > 0 && s.rR > 0 ? `${s.rL}/${s.rR}` : s.r;
+  if (t === 'weight') return `${fmtNum(s.w)} × ${r}`;
+  if (t === 'time') return `${r} s`;
+  return s.w ? `+${fmtNum(s.w)} × ${r}` : `${r} Wdh.`;
 }
 export const workOf = (entry) => (entry?.sets || []).filter((s) => !s.warmup);
 

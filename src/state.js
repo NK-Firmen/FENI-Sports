@@ -5,6 +5,8 @@ import { exById, exType, exInc, isExercise } from './data/exercises.js';
 import { guessFocus, ROUTINE_CATALOG, defaultIds, baseValue } from './data/routines.js';
 import { SPORTS } from './data/sports.js';
 import { computeErfolge, mergeErfolge, sameErfolge, nextArchiv, erfolgById } from './lib/erfolge.js';
+import { activePains, avoidAreas } from './lib/pain.js';
+import { balanceReport, ausgleichPicks, ausgleichTarget } from './lib/balance.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
   mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart, lastStationWeight
@@ -16,7 +18,7 @@ let state = {
   boot: 'loading', authView: 'login', store: null, mode: null,
   user: null, access: null, profile: null, members: [], sessions: [], sports: [], plans: [],
   nav: [{ name: 'home', params: {} }], workout: null, toast: null, updateReady: false,
-  board: null, boardCache: null, sync: null, lastSummary: null, error: null, body: null
+  board: null, boardCache: null, sync: null, lastSummary: null, error: null, body: null, pain: null
 };
 const listeners = new Set();
 let version = 0;
@@ -118,7 +120,7 @@ export function boot(store) {
   store.onAuth(async (user) => {
     if (!user) {
       clearSnapshot(); savedHere.clear();
-      setState({ boot: 'auth', authView: 'login', user: null, profile: null, sessions: [], sports: [], sync: null, board: null, boardCache: null, body: null });
+      setState({ boot: 'auth', authView: 'login', user: null, profile: null, sessions: [], sports: [], sync: null, board: null, boardCache: null, body: null, pain: null });
       return;
     }
     if (snap && state.boot === 'app' && state.user && state.user.uid === user.uid && user.emailVerified) {
@@ -211,6 +213,7 @@ export async function enterApp() {
     if (access.status === 'denied') { setState({ boot: 'auth', authView: 'denied' }); return; }
     setState({ profile, ...applyMine(mine), plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
     afterLoad(mine);
+    loadPain();
     // Im Hintergrund: Bestenliste auffrischen, dabei vom Partner erfasste Trainings übernehmen
     loadBoard({ members }).catch(() => {});
   } catch (err) {
@@ -231,6 +234,7 @@ async function refreshInBackground() {
     }
     setState({ access, profile, ...applyMine(mine), plans, members });
     afterLoad(mine);
+    loadPain();
     loadBoard({ members }).catch(() => {});
   } catch (err) {
     console.error(err); // ohne Netz bleibt der gespeicherte Stand stehen
@@ -380,7 +384,7 @@ function buildPartnerPart(target, pSessions) {
   return { sets, last, assist: last?.assist ? 'band' : '', type: exType(ex) };
 }
 
-export function startWorkout({ plan, dayIndex, partner, partnerMode = false }) {
+export function startWorkout({ plan, dayIndex, partner, partnerMode = false, ausgleich = false }) {
   const day = plan.days[dayIndex];
   if (day.circuit) {
     // Zirkel: Stationen auf Zeit; eigene getauschte Stationen der Person; Gewichte vom letzten Zirkel
@@ -396,7 +400,12 @@ export function startWorkout({ plan, dayIndex, partner, partnerMode = false }) {
     setWorkout(w);
     return w;
   }
-  const items = day.items.map((t) => buildItem(t));
+  const targets = [...day.items];
+  // Ausgleichsübungen ans Ende (nicht bei freien Trainings und nicht am Ausgleichstag selbst)
+  if (ausgleich && day.items.length && plan.id !== FREE_PLAN.id && plan.id !== AUSGLEICH_ID) {
+    for (const t of ausgleichFor(day.items.map((it) => it.ex))) targets.push({ ...ausgleichTarget(t.ex), ausgleich: true });
+  }
+  const items = targets.map((t) => { const it = buildItem(t); if (t.ausgleich) it.ausgleich = true; return it; });
   const first = items.find((it) => exType(exById(it.ex)) === 'weight' && it.sets[0]?.w);
   if (first && first === items[0]) {
     const ex = exById(first.ex);
@@ -406,7 +415,7 @@ export function startWorkout({ plan, dayIndex, partner, partnerMode = false }) {
   const pMode = !!(partnerMode && partner?.uid);
   if (pMode) {
     const pS = partnerSessions(partner.uid);
-    items.forEach((it, k) => { it.p = buildPartnerPart(day.items[k], pS); });
+    items.forEach((it, k) => { it.p = buildPartnerPart(targets[k], pS); });
   }
   const w = {
     id: uid(), planId: plan.id, planName: plan.name, dayId: day.id, dayName: day.name, focus: day.focus || (day.items.length ? guessFocus(day.items, exById) : 'ganzkoerper'),
@@ -445,7 +454,21 @@ export function skipExercise(i) {
 }
 export function resumeExercise(i) { updateWorkout((w) => { w.items[i].skipped = false; w.idx = i; }); }
 const setsOf = (item, who) => (who === 'partner' ? item.p.sets : item.sets);
-export function updateSet(i, j, patch, who = 'me') { updateWorkout((w) => { Object.assign(setsOf(w.items[i], who)[j], patch); }); }
+export function updateSet(i, j, patch, who = 'me') {
+  updateWorkout((w) => {
+    const s = setsOf(w.items[i], who)[j];
+    Object.assign(s, patch);
+    if ('rL' in patch || 'rR' in patch) s.r = sidesR(s);
+  });
+}
+// Einseitige Übungen: Wiederholungen je Seite; als „Wiederholungen“ zählt die schwächere Seite
+const sidesR = (s) => (s.rL > 0 && s.rR > 0 ? Math.min(s.rL, s.rR) : s.rL > 0 ? s.rL : s.rR > 0 ? s.rR : null);
+function fillSides(s, max) {
+  if (!(s.rL > 0) && !(s.rR > 0)) { s.rL = s.r > 0 ? s.r : max; s.rR = s.rL; }
+  else if (!(s.rL > 0)) s.rL = s.rR;
+  else if (!(s.rR > 0)) s.rR = s.rL;
+  s.r = sidesR(s);
+}
 export function setAssist(i, value, who = 'me') { updateWorkout((w) => { if (who === 'partner') w.items[i].p.assist = value; else w.items[i].assist = value; }); }
 export function setView(view) { updateWorkout((w) => { w.view = view === 'partner' && w.partnerMode ? 'partner' : 'me'; }); }
 export function setItemNote(i, note) { updateWorkout((w) => { w.items[i].note = String(note || '').slice(0, 300); }); }
@@ -480,6 +503,7 @@ export function toggleSet(i, j, who = 'me') {
       // Satz des Partners: keine eigene Pause; danach bist du wieder dran
       const s = item.p.sets[j];
       if (s.done) { s.done = false; return; }
+      if (ex.perSide && !s.warmup) fillSides(s, item.target.max);
       if (!(s.r > 0)) s.r = item.target.max;
       s.done = true;
       for (let k = j + 1; k < item.p.sets.length; k++) {
@@ -492,6 +516,7 @@ export function toggleSet(i, j, who = 'me') {
     }
     const s = item.sets[j];
     if (s.done) { s.done = false; return; }
+    if (ex.perSide && !s.warmup) fillSides(s, item.target.max);
     if (!(s.r > 0)) s.r = item.target.max;
     if (exType(ex) === 'weight' && !(s.w > 0)) s.w = item.prog?.weight || item.last?.sets?.[0]?.w || null;
     s.done = true;
@@ -530,6 +555,19 @@ export function addExercise(exId) {
     w.idx = w.items.length - 1;
   });
 }
+// Übung tauschen, solange noch kein Satz abgehakt ist (z. B. um einen schmerzenden Bereich zu schonen)
+export function replaceExercise(i, exId) {
+  updateWorkout((w) => {
+    const old = w.items[i];
+    if (!old || old.sets.some((s) => s.done) || old.p?.sets?.some((s) => s.done)) return;
+    const t = old.target;
+    const item = buildItem({ ex: exId, sets: t.sets, min: t.min, max: t.max, rest: t.rest, link: old.link });
+    if (old.ausgleich) item.ausgleich = true;
+    item.swappedFrom = old.ex;
+    if (w.partnerMode) item.p = buildPartnerPart({ ex: exId, sets: t.sets }, partnerSessions(w.partnerUid));
+    w.items[i] = item;
+  });
+}
 export function removeExercise(i) {
   updateWorkout((w) => {
     if (i > 0 && !w.items[i].link) w.items[i - 1].link = false;
@@ -548,9 +586,11 @@ export async function finishWorkout() {
   const w = state.workout;
   if (!w) return null;
   const endedAt = Date.now();
-  const doneSets = (list) => list.filter((s) => s.done && s.r > 0).map((s) => ({ w: Number(s.w) || 0, r: Number(s.r), ...(s.warmup ? { warmup: true } : {}) }));
+  const doneSets = (list) => list.filter((s) => s.done && s.r > 0).map((s) => ({
+    w: Number(s.w) || 0, r: Number(s.r), ...(s.warmup ? { warmup: true } : {}), ...(s.rL > 0 && s.rR > 0 ? { rL: Number(s.rL), rR: Number(s.rR) } : {})
+  }));
   const exercises = w.items
-    .map((it) => ({ ex: it.ex, assist: it.assist || '', sets: doneSets(it.sets), ...(it.note ? { note: it.note } : {}) }))
+    .map((it) => ({ ex: it.ex, assist: it.assist || '', sets: doneSets(it.sets), ...(it.note ? { note: it.note } : {}), ...(it.ausgleich ? { ausgleich: true } : {}) }))
     .filter((e) => e.sets.length);
   const prevBests = { ...computeBests(state.sessions), ...(state.profile?.bests || {}) };
   const prs = findRecords(exercises, prevBests);
@@ -957,4 +997,60 @@ function afterLoad(mine) {
     }
     if (fresh) refreshErfolge();
   } catch (err) { console.error(err); }
+}
+
+// ---------- Schmerzkarte: nur für dich sichtbar (users/{uid}/private/schmerzen) ----------
+export async function loadPain() {
+  try {
+    const d = await state.store.loadPrivate('schmerzen');
+    setState({ pain: { entries: (d?.entries || []).sort((a, b) => b.at - a.at), error: null } });
+  } catch (err) {
+    setState({ pain: { entries: state.pain?.entries || [], error: bodyError(err) } });
+  }
+}
+async function writePain(entries) {
+  const before = state.pain?.entries || [];
+  setState({ pain: { entries, error: null } });
+  let failed = null;
+  const watched = Promise.resolve().then(() => state.store.savePrivate('schmerzen', { entries })).then(() => null, (err) => {
+    failed = err;
+    setState({ pain: { entries: before, error: bodyError(err) } });
+  });
+  await Promise.race([watched, new Promise((r) => setTimeout(r, 1500))]);
+  if (failed) throw failed;
+}
+export async function savePainEntry(entry) {
+  const clean = {
+    id: entry.id || uid(), at: entry.at || Date.now(), area: entry.area, side: entry.side || '', level: Math.max(0, Math.min(10, Math.round(Number(entry.level) || 0))),
+    when: (entry.when || []).slice(0, 3), flags: entry.level > 0 ? (entry.flags || []).slice(0, 5) : [], note: String(entry.note || '').slice(0, 300),
+    ...(entry.exId ? { exId: entry.exId } : {})
+  };
+  const entries = [clean, ...(state.pain?.entries || []).filter((e) => e.id !== clean.id)].sort((a, b) => b.at - a.at).slice(0, 500);
+  await writePain(entries);
+  return clean;
+}
+export async function deletePainEntry(id) { await writePain((state.pain?.entries || []).filter((e) => e.id !== id)); }
+export const currentPains = () => activePains(state.pain?.entries || []);
+
+// ---------- Ausgleich ----------
+export const AUSGLEICH_ID = 'ausgleich';
+export const ausgleichOn = () => state.profile?.prefs?.ausgleich !== false;
+export async function setAusgleichOn(on) {
+  const prefs = { ...(state.profile?.prefs || {}), ausgleich: !!on };
+  setState({ profile: { ...state.profile, prefs } });
+  await state.store.saveProfile({ prefs: { ausgleich: !!on } });
+}
+// 2–3 Übungen für die schwächeren Seiten, ohne schmerzende Bereiche und ohne Übungen, die schon dran sind
+export function ausgleichFor(exclude = []) {
+  const report = balanceReport(state.sessions);
+  return ausgleichPicks(report, { avoid: avoidAreas(currentPains()), exclude, max: 3 });
+}
+export function ausgleichstagPlan() {
+  const report = balanceReport(state.sessions);
+  const picks = ausgleichPicks(report, { avoid: avoidAreas(currentPains()), max: 6, perPair: 2, sides: true, fill: true });
+  return {
+    id: AUSGLEICH_ID, name: 'Ausgleichstag',
+    days: [{ id: AUSGLEICH_ID, name: 'Ausgleichstag', focus: 'ganzkoerper', items: picks.map((p) => ausgleichTarget(p.ex, 3)) }],
+    picks
+  };
 }

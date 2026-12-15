@@ -1,6 +1,7 @@
 // Training starten: ein Tag aus dem Plan, ein Einzeltag oder ein freies Training
 import { useEffect, useState } from 'preact/hooks';
-import { useAppState, navigate, startWorkout, singleDays, FREE_PLAN } from '../state.js';
+import { useAppState, navigate, startWorkout, singleDays, FREE_PLAN, ausgleichOn, setAusgleichOn, ausgleichFor, ausgleichstagPlan } from '../state.js';
+import { exById } from '../data/exercises.js';
 import { Sheet, Switch } from './ui.jsx';
 import { IconFlame } from './Icons.jsx';
 import { estimateDayMinutes } from '../data/plans.js';
@@ -36,15 +37,21 @@ export function StartSheet({ open, onClose, info, preset }) {
   const go = (withWarmup) => {
     const p = others.find((m) => m.uid === partner);
     const single = sel.kind === 'single' ? singles.find((x) => x.id === sel.id) : null;
-    const plan = sel.kind === 'plan' ? info.plan : single || FREE_PLAN;
-    startWorkout({ plan, dayIndex: sel.kind === 'plan' ? sel.idx : 0, partner: p ? { uid: p.uid, name: firstName(p.name) } : null, partnerMode: !!p && pMode && !isCircuitSel });
+    const plan = sel.kind === 'plan' ? info.plan : sel.kind === 'ausgleich' ? ausgleichstagPlan() : single || FREE_PLAN;
+    startWorkout({ plan, dayIndex: sel.kind === 'plan' ? sel.idx : 0, partner: p ? { uid: p.uid, name: firstName(p.name) } : null, partnerMode: !!p && pMode && !isCircuitSel, ausgleich: addOn.length > 0 && aOn });
     onClose();
     navigate(withWarmup ? 'warmup' : 'workout');
   };
-  const isSel = (kind, key) => sel.kind === kind && (kind === 'free' || (kind === 'plan' ? sel.idx === key : sel.id === key));
+  const isSel = (kind, key) => sel.kind === kind && (kind === 'free' || kind === 'ausgleich' || (kind === 'plan' ? sel.idx === key : sel.id === key));
   const isCircuitSel = sel.kind === 'plan' && !!info?.plan?.days?.[sel.idx]?.circuit;
   const partnerName = firstName(others.find((m) => m.uid === partner)?.name || '');
   const changeMode = (v) => { setPMode(v); try { localStorage.setItem('feni.partnermode', v ? '1' : '0'); } catch { /* egal */ } };
+  // Ausgleichsübungen am Ende: nur für Tage aus dem Plan und Einzeltage, nicht für Zirkel, freies Training und den Ausgleichstag
+  const [aOn, setAOn] = useState(ausgleichOn);
+  useEffect(() => { if (open) setAOn(ausgleichOn()); }, [open]);
+  const selDay = sel.kind === 'plan' ? info?.plan?.days?.[sel.idx] : sel.kind === 'single' ? singles.find((x) => x.id === sel.id)?.days?.[0] : null;
+  const addOn = open && selDay && !selDay.circuit && selDay.items.length ? ausgleichFor(selDay.items.map((it) => it.ex)) : [];
+  const dayAus = open ? ausgleichstagPlan() : null;
 
   return (
     <Sheet open={open} onClose={onClose} title="Training starten">
@@ -81,8 +88,19 @@ export function StartSheet({ open, onClose, info, preset }) {
         {singles.map((d) => (
           <Option key={d.id} selected={isSel('single', d.id)} title={d.name} sub={`${dayInfo(d.days[0])}${d.ownerUid === user.uid ? '' : ` · von ${firstName(d.ownerName || '')}`}`} onClick={() => setSel({ kind: 'single', id: d.id })} />
         ))}
+        <Option selected={isSel('ausgleich')} title="Ausgleichstag" sub={dayAus ? `${dayAus.picks.length} Übungen für deine schwächeren Seiten und den Rumpf` : ''} onClick={() => setSel({ kind: 'ausgleich' })} />
         <Option selected={isSel('free')} title="Freies Training" sub="Leer starten und die Übungen im Training hinzufügen" onClick={() => setSel({ kind: 'free' })} />
       </ul>
+
+      {addOn.length > 0 && (
+        <section class="card tight row mt-12" aria-label="Ausgleich am Ende">
+          <div class="grow">
+            <p style={{ fontWeight: 700 }}>Ausgleich am Ende</p>
+            <p class="small muted">{addOn.map((x) => exById(x.ex).name).join(', ')}</p>
+          </div>
+          <Switch label="Ausgleichsübungen am Ende" checked={aOn} onChange={(v) => { setAOn(v); setAusgleichOn(v); }} />
+        </section>
+      )}
 
       <button class="btn mt-16" onClick={() => go(true)}><IconFlame size={20} color="#fff" /> Mit Aufwärmen starten</button>
       <button class="btn secondary mt-8" onClick={() => go(false)}>Direkt loslegen</button>

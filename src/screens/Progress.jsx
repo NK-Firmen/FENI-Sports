@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAppState, navigate, back } from '../state.js';
 import { TabBar, TopBar, Sheet, Segmented, Empty } from '../components/ui.jsx';
 import { LineChart } from '../components/LineChart.jsx';
-import { IconDown, IconMedal, IconCalendar, IconBody, IconRuler, IconCamera, IconChart, IconTrophy, IconStar } from '../components/Icons.jsx';
+import { IconDown, IconMedal, IconCalendar, IconBody, IconRuler, IconCamera, IconChart, IconTrophy, IconStar, IconPain, IconScale } from '../components/Icons.jsx';
 import { exById, exType } from '../data/exercises.js';
 import { weeklySeries, computeBests, fmtBest, fmtNum, fmtDate, relDay, DAY, workOf, fmtSetShort, bestOfSets, repRecords } from '../lib/calc.js';
 
@@ -34,13 +34,15 @@ const MORE = [
   { id: 'planreview', label: 'Planbilanz', Icon: IconChart },
   { id: 'records', label: 'Rekorde', Icon: IconMedal, gold: true },
   { id: 'erfolge', label: 'Erfolge', Icon: IconTrophy, gold: true },
-  { id: 'rueckblick', label: 'Rückblick', Icon: IconStar }
+  { id: 'rueckblick', label: 'Rückblick', Icon: IconStar },
+  { id: 'schmerzen', label: 'Schmerzkarte', Icon: IconPain, wide: true },
+  { id: 'balance', label: 'Dysbalancen', Icon: IconScale, wide: true }
 ];
 function MoreTiles() {
   return (
     <nav class="mini-tiles mt-12" aria-label="Mehr Auswertungen">
-      {MORE.map(({ id, label, Icon, gold }) => (
-        <button key={id} class="mini-tile" onClick={() => navigate(id)}>
+      {MORE.map(({ id, label, Icon, gold, wide }) => (
+        <button key={id} class={`mini-tile${wide ? ' wide' : ''}`} onClick={() => navigate(id)}>
           <Icon size={20} color={gold ? 'var(--gold)' : 'var(--red-text)'} />
           <span>{label}</span>
         </button>

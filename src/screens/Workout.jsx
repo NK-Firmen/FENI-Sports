@@ -4,11 +4,16 @@ import { toast } from '../state.js';
 import {
   useAppState, navigate, goTab, setIdx, updateSet, toggleSet, addSet, removeSet, addExercise, removeExercise,
   adjustRest, endRest, hideRest, finishWorkout, discardWorkout, setAssist,
-  skipExercise, resumeExercise, nextOpenIndex, isOpenItem, skippedItems, setView, setItemNote, toggleLink, supersetOf
+  skipExercise, resumeExercise, nextOpenIndex, isOpenItem, skippedItems, setView, setItemNote, toggleLink, supersetOf,
+  replaceExercise, currentPains
 } from '../state.js';
+import { PainSheet } from '../components/PainSheet.jsx';
+import { painHits, avoidAreas } from '../lib/pain.js';
+import { alternativesFor } from '../lib/balance.js';
+import { exLoads, painLabel } from '../data/pain.js';
 import { TopBar, Sheet, Confirm, Redirect, Segmented } from '../components/ui.jsx';
 import { ExercisePicker } from '../components/ExercisePicker.jsx';
-import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash, IconSkip, IconLink, IconNote } from '../components/Icons.jsx';
+import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash, IconSkip, IconLink, IconNote, IconPain } from '../components/Icons.jsx';
 import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
 import { fmtNum, fmtClock, fmtSetShort, parseNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
@@ -50,8 +55,9 @@ function hintFor(item, ex, inc) {
 }
 
 export function Workout() {
-  const { workout, profile } = useAppState();
+  const { workout, profile, pain } = useAppState();
   const [overview, setOverview] = useState(false);
+  const [painOpen, setPainOpen] = useState(false);
   const [picker, setPicker] = useState(false);
   const [finishAsk, setFinishAsk] = useState(false);
   const [discardAsk, setDiscardAsk] = useState(false);
@@ -108,6 +114,12 @@ export function Workout() {
   const nextEx = next ? exById(next.ex) : null;
   const nextSettings = next ? Object.entries(profile?.geraete?.[next.ex]?.fields || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') : '';
   const workSetNo = (j) => rows.slice(0, j + 1).filter((s) => !s.warmup).length;
+  // Schonung: aktive Schmerzen, die diese Übung belastet, und schonendere Alternativen
+  const pains = pain ? currentPains() : [];
+  const hits = view === 'me' ? painHits(item.ex, pains) : [];
+  const canSwap = !item.sets.some((s) => s.done) && !(item.p?.sets || []).some((s) => s.done);
+  const alts = hits.length && canSwap ? alternativesFor(item.ex, avoidAreas(pains), { exclude: workout.items.map((it) => it.ex) }) : [];
+  const sides = !!ex.perSide;
   const skipped = skippedItems(workout);
   const allDone = workout.items.every((it) => it.skipped || it.sets.every((s) => s.done || s.warmup));
   const finishText = skipped.length
@@ -180,6 +192,12 @@ export function Workout() {
           <h1 class="display display-m" style={{ fontSize: '34px' }}>{ex.name}</h1>
           <p class="small muted mt-4" style={{ fontSize: '14px' }}>{EQUIPMENT[ex.equipment]} · {item.target.sets} Sätze · {item.target.min}–{item.target.max} {type === 'time' ? 'Sek.' : 'Wdh.'}{ex.perSide ? ' je Seite' : ''}{ex.pair ? ' · kg je Hantel' : ''}</p>
           {chainNames.length > 0 && <p class="small mt-4 row superset-note"><IconLink size={16} color="var(--red-text)" /> Supersatz mit {chainNames.join(' und ')}</p>}
+          {(item.ausgleich || item.swappedFrom) && (
+            <p class="small mt-4 row" style={{ gap: '8px' }}>
+              {item.ausgleich && <span class="tag-ausgleich">Ausgleich</span>}
+              {item.swappedFrom && <span class="muted">statt {exById(item.swappedFrom)?.name}</span>}
+            </p>
+          )}
         </div>
         <div class="row" style={{ gap: '8px' }}>
           <button class="icon-btn square" aria-label={item.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'} onClick={openNote}><IconNote size={20} color={item.note ? 'var(--red-text)' : undefined} /></button>
@@ -213,6 +231,22 @@ export function Workout() {
         <p class="small muted mt-12">Du trägst gerade die Sätze von {workout.partnerName} ein. „Letztes Mal“ zeigt seine Werte aus den letzten 6 Wochen.</p>
       )}
 
+      {hits.length > 0 && (
+        <section class="card mt-12 schonung" aria-label="Schonung">
+          <p style={{ fontWeight: 700 }}>Belastet {hits.map((h) => `${painLabel(h.area, h.side)} (${h.latest.level}/10)`).join(' und ')}</p>
+          {hits.some((h) => h.warn) && <p class="small mt-4">Mit Warnzeichen eingetragen: lieber auslassen und abklären lassen.</p>}
+          {canSwap ? (alts.length ? (
+            <>
+              <p class="small muted mt-4">Schonender wäre:</p>
+              <div class="stack mt-8" style={{ gap: '6px' }}>
+                {alts.map((id) => <button key={id} class="btn secondary small-btn" onClick={() => { replaceExercise(i, id); toast(`Getauscht gegen ${exById(id).name}`); }}>Tauschen gegen {exById(id).name}</button>)}
+              </div>
+            </>
+          ) : <p class="small muted mt-4">Keine schonende Alternative gefunden. Lieber überspringen oder nur so leicht, dass es nicht wehtut.</p>)
+            : <p class="small muted mt-4">Tut es weh, hör auf. Tauschen geht nur, solange noch kein Satz abgehakt ist.</p>}
+        </section>
+      )}
+
       {view === 'me' && item.last?.note && !item.note && (
         <button class="note-line mt-8" onClick={openNote}><IconNote size={16} color="var(--text-2)" /><span><span class="muted">Notiz vom letzten Mal:</span> {item.last.note}</span></button>
       )}
@@ -233,10 +267,11 @@ export function Workout() {
       )}
 
       <section class="mt-16" aria-label={`Sätze ${ex.name}`}>
-        <div class="sets-head">
+        <div class={`sets-head${sides ? ' sides' : ''}`}>
           <span class="center">Satz</span><span>Letztes Mal</span>
           <span class="center">{type === 'weight' ? 'kg' : type === 'bodyweight' ? '+kg' : ''}</span>
-          <span class="center">{type === 'time' ? 'Sek.' : 'Wdh.'}</span><span class="center">Fertig</span>
+          {sides ? <><span class="center">Links</span><span class="center">Rechts</span></> : <span class="center">{type === 'time' ? 'Sek.' : 'Wdh.'}</span>}
+          <span class="center">Fertig</span>
         </div>
         <div class="stack" style={{ gap: '4px' }}>
           {rows.map((s, j) => {
@@ -244,13 +279,23 @@ export function Workout() {
             const lastSet = s.warmup ? null : lastWork[no - 1];
             const isCur = j === currentJ;
             return (
-              <div key={j} class={`set-row ${isCur ? 'current' : ''} ${s.done ? 'done' : ''}`}>
+              <div key={j} class={`set-row ${sides ? 'sides' : ''} ${isCur ? 'current' : ''} ${s.done ? 'done' : ''}`}>
                 <span class="set-no" style={{ color: s.warmup ? 'var(--text-2)' : isCur ? 'var(--red-text)' : undefined }}>{s.warmup ? <span class="warm-tag">Aufw.</span> : no}</span>
                 <span class="set-last">{s.warmup ? `${s.pct || ''}${s.pct ? ' %' : ''}` : lastSet ? fmtSetShort(ex, lastSet) : '–'}</span>
                 {type !== 'time' ? (
                   <NumInput decimal value={s.w} placeholder={type === 'bodyweight' ? '0' : '–'} label={`Gewicht ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}${whoText}`} onCommit={(n) => updateSet(i, j, { w: n }, view)} />
                 ) : <span />}
-                <NumInput value={s.r} placeholder={String(s.warmup ? s.r || '' : item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}${whoText}`} onCommit={(n) => updateSet(i, j, { r: n }, view)} />
+                {sides && !s.warmup ? (
+                  <>
+                    <NumInput value={s.rL} placeholder={String(item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} links Satz ${no}${whoText}`} onCommit={(n) => updateSet(i, j, { rL: n }, view)} />
+                    <NumInput value={s.rR} placeholder={String(item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} rechts Satz ${no}${whoText}`} onCommit={(n) => updateSet(i, j, { rR: n }, view)} />
+                  </>
+                ) : (
+                  <>
+                    <NumInput value={s.r} placeholder={String(s.warmup ? s.r || '' : item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}${whoText}`} onCommit={(n) => updateSet(i, j, { r: n }, view)} />
+                    {sides && <span />}
+                  </>
+                )}
                 <button class="set-check" aria-pressed={s.done ? 'true' : 'false'} aria-label={`${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`} ${s.done ? 'erledigt' : 'abhaken'}`} onClick={() => tryToggle(j)}>
                   {s.done ? <IconCheck size={20} color="#fff" /> : isCur ? <IconCheck size={20} color="var(--red-text)" /> : null}
                 </button>
@@ -264,9 +309,10 @@ export function Workout() {
             for (let k = rows.length - 1; k >= 0; k--) if (!rows[k].done) { removeSet(i, k, view); break; }
           }}><IconMinus size={18} /></button>
         </div>
-        {isOpenItem(item) && (
-          <button class="btn secondary mt-8" style={{ minHeight: '48px', fontSize: '15px' }} onClick={doSkip}><IconSkip size={18} /> Übung überspringen</button>
-        )}
+        <div class="row mt-8">
+          {view === 'me' && <button class="btn secondary" style={{ minHeight: '48px', fontSize: '15px', flex: '0 0 auto', width: 'auto', padding: '0 16px' }} onClick={() => setPainOpen(true)}><IconPain size={18} /> Tut weh</button>}
+          {isOpenItem(item) && <button class="btn secondary grow" style={{ minHeight: '48px', fontSize: '15px', width: 'auto', minWidth: 0 }} onClick={doSkip}><IconSkip size={18} /> Übung überspringen</button>}
+        </div>
       </section>
 
       {next && (
@@ -296,7 +342,7 @@ export function Workout() {
                 <button class="list-item grow" style={{ minHeight: '56px', borderColor: k === i ? 'var(--red)' : undefined }} onClick={() => { if (it.skipped) resumeExercise(k); else setIdx(k); setOverview(false); }}>
                   <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
                     <span class="li-title" style={{ fontSize: '15px', color: it.skipped ? 'var(--text-2)' : undefined }}>{e.name}</span>
-                    <span class="li-sub">{it.skipped ? <span class="red-text">Übersprungen · antippen zum Nachholen</span> : `${d} von ${total} Sätzen`}</span>
+                    <span class="li-sub">{it.skipped ? <span class="red-text">Übersprungen · antippen zum Nachholen</span> : `${d} von ${total} Sätzen${it.ausgleich ? ' · Ausgleich' : ''}`}</span>
                   </span>
                   {d === total && total > 0 && <IconCheck size={18} color="var(--red-text)" />}
                 </button>
@@ -328,6 +374,7 @@ export function Workout() {
         text={finishText}
         onConfirm={doFinish} />
       <Confirm open={discardAsk} onClose={() => setDiscardAsk(false)} title="Training verwerfen?" confirm="Verwerfen" text="Die Sätze dieses Trainings werden nicht gespeichert." onConfirm={discardWorkout} />
+      <PainSheet open={painOpen} onClose={() => setPainOpen(false)} exId={item.ex} areas={exLoads(item.ex).length ? exLoads(item.ex) : null} />
     </main>
   );
 }
