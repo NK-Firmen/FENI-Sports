@@ -7,6 +7,7 @@ import { SPORTS } from './data/sports.js';
 import { computeErfolge, mergeErfolge, sameErfolge, nextArchiv, erfolgById } from './lib/erfolge.js';
 import { activePains, avoidAreas } from './lib/pain.js';
 import { balanceReport, ausgleichPicks, ausgleichTarget } from './lib/balance.js';
+import { strengthReport } from './lib/kraft.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
   mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart, lastStationWeight
@@ -1043,11 +1044,11 @@ export async function setAusgleichOn(on) {
 // 2–3 Übungen für die schwächeren Seiten, ohne schmerzende Bereiche und ohne Übungen, die schon dran sind
 export function ausgleichFor(exclude = []) {
   const report = balanceReport(state.sessions);
-  return ausgleichPicks(report, { avoid: avoidAreas(currentPains()), exclude, max: 3 });
+  return ausgleichPicks(report, { avoid: avoidAreas(currentPains()), exclude, max: 3, strength: strengthReport(state.sessions).weak });
 }
 export function ausgleichstagPlan() {
   const report = balanceReport(state.sessions);
-  const picks = ausgleichPicks(report, { avoid: avoidAreas(currentPains()), max: 6, perPair: 2, sides: true, fill: true });
+  const picks = ausgleichPicks(report, { avoid: avoidAreas(currentPains()), max: 6, perPair: 2, sides: true, fill: true, strength: strengthReport(state.sessions).weak });
   return {
     id: AUSGLEICH_ID, name: 'Ausgleichstag',
     days: [{ id: AUSGLEICH_ID, name: 'Ausgleichstag', focus: 'ganzkoerper', items: picks.map((p) => ausgleichTarget(p.ex, 3)) }],

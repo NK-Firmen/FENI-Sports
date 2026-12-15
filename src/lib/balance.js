@@ -106,6 +106,17 @@ const FIX = {
   bauch: ['plank', 'seitstuetz', 'crunches', 'beinheben'],
   ruecken_unten: ['bird_dog', 'superman', 'rdl_kh', 'kb_swing']
 };
+// Kraft-Schwachstellen aus den Kraftverhältnissen (lib/kraft.js) haben Vorrang
+const STRENGTH_FIX = {
+  'Rücken': ['rudermaschine', 'face_pulls', 'kh_rudern', 'latzug_breit'],
+  Brust: ['kh_bankdruecken', 'liegestuetze', 'butterfly'],
+  Schultern: ['schulterpresse', 'kh_schulterdruecken', 'seitheben'],
+  'Oberkörper': ['kh_bankdruecken', 'schulterpresse', 'liegestuetze'],
+  Beine: ['beinpresse', 'goblet_squat', 'beinstrecker'],
+  Beinvorderseite: ['beinpresse', 'beinstrecker', 'goblet_squat'],
+  'Hintere Kette': ['rdl_kh', 'hip_thrust', 'beinbeuger'],
+  'Beinrückseite': ['beinbeuger', 'rdl_kh', 'hip_thrust']
+};
 const BASICS = ['face_pulls', 'rudermaschine', 'hip_thrust', 'beinbeuger', 'bird_dog', 'plank', 'seitstuetz', 'band_pull_aparts'];
 export function ausgleichTarget(exId, sets = 2) {
   const t = exType(exById(exId));
@@ -115,16 +126,18 @@ export function ausgleichTarget(exId, sets = 2) {
 // nie etwas, das einen schmerzenden Bereich belastet
 // Reihenfolge: deutliche vor leichten Unterschieden, große Muskelgruppen vor den Armen
 const PRIORITY = { druck_zug: 0, beine: 1, rumpf: 2, arme: 3 };
-export function ausgleichPicks(report, { avoid = [], exclude = [], max = 3, perPair = 1, sides = false, fill = false } = {}) {
+export function ausgleichPicks(report, { avoid = [], exclude = [], max = 3, perPair = 1, sides = false, fill = false, strength = [] } = {}) {
   const ok = (id) => exById(id) && !exclude.includes(id) && !exLoads(id).some((a) => avoid.includes(a));
   const out = [];
   const push = (ex, why) => { if (out.length < max && ok(ex) && !out.some((o) => o.ex === ex)) { out.push({ ex, why }); return true; } return false; };
   const weak = report.pairs.filter((p) => p.weak).sort((a, b) => (a.status === b.status ? 0 : a.status === 'stark' ? -1 : 1) || PRIORITY[a.id] - PRIORITY[b.id]);
-  // Pro Runde höchstens eine neue Übung je Paar
+  // Pro Runde höchstens eine neue Übung je Kraft-Schwachstelle und je Paar; Kraft-Schwachstellen zuerst
+  const strengthRound = () => { for (const name of strength) for (const id of STRENGTH_FIX[name] || []) if (push(id, `Kraft: ${name} im Verhältnis schwächer`)) break; };
   const round = () => { for (const p of weak) for (const id of FIX[p.weak.id]) if (push(id, `${p.weak.name} kommt zu kurz`)) break; };
+  strengthRound();
   round();
   if (sides) for (const x of report.sides.filter((o) => o.flag).slice(0, 2)) push(x.ex, `${x.weak === 'links' ? 'Links' : 'Rechts'} schwächer: mit dieser Seite beginnen`);
-  for (let k = 1; k < perPair; k++) round();
+  for (let k = 1; k < perPair; k++) { strengthRound(); round(); }
   if (fill) for (const id of BASICS) push(id, 'Für Haltung und Rumpf');
   return out;
 }

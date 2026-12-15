@@ -194,43 +194,55 @@ const STATUS_TEXT = { gut: 'Ausgeglichen', leicht: 'Leicht unausgeglichen', star
 const trendText = (v) => (v === null ? '–' : `${v >= 0 ? '+' : ''}${v} %`);
 const pct = (v) => Math.round(v * 100);
 // Verhältnis als Balken: üblicher Bereich hinterlegt, dein Wert als Punkt
-function RatioGauge({ p }) {
-  const top = Math.max(p.hi || p.lo * 1.5, p.ratio) * 1.2;
+const GRADE_TEXT = { gut: 'im Bereich', 'knapp-unter': 'knapp darunter', 'knapp-ueber': 'knapp darüber', unter: 'darunter', ueber: 'darüber' };
+const BASE_DAT = { bankdruecken: 'vom Bankdrücken', kniebeuge: 'von der Kniebeuge', beinstrecker: 'vom Beinstrecker' };
+function RatioGauge({ it, label }) {
+  const top = Math.max(it.hi || it.lo * 1.5, it.ratio) * 1.2;
   const x = (v) => Math.min(100, (v / top) * 100);
+  const off = it.grade === 'unter' || it.grade === 'ueber';
   return (
-    <div class="gauge mt-12" role="img" aria-label={`${p.other.name} ${pct(p.ratio)} Prozent von ${p.base.name}, üblich ${pct(p.lo)}${p.hi ? ` bis ${pct(p.hi)}` : ' oder mehr'} Prozent`}>
+    <div class="gauge mt-8" role="img" aria-label={`${label}: ${pct(it.ratio)} Prozent, üblich ${pct(it.lo)}${it.hi ? ` bis ${pct(it.hi)}` : ' oder mehr'} Prozent`}>
       <div class="gauge-track">
-        <i class="gauge-band" style={{ left: `${x(p.lo)}%`, width: `${(p.hi ? x(p.hi) : 100) - x(p.lo)}%` }} />
-        <b class="gauge-mark" style={{ left: `${x(p.ratio)}%`, background: p.weak ? 'var(--red)' : '#fff' }} />
+        <i class="gauge-band" style={{ left: `${x(it.lo)}%`, width: `${(it.hi ? x(it.hi) : 100) - x(it.lo)}%` }} />
+        <b class="gauge-mark" style={{ left: `${x(it.ratio)}%`, background: off ? 'var(--red)' : it.grade === 'gut' ? '#fff' : 'var(--gold)' }} />
       </div>
     </div>
   );
 }
 function StrengthCard({ p }) {
-  const chip = p.status === 'schwach' ? { cls: 'stark', text: 'Auffällig' } : p.status === 'knapp' ? { cls: 'leicht', text: p.near === 'unter' ? 'Knapp darunter' : 'Knapp darüber' } : p.status === 'gut' ? { cls: 'gut', text: 'Passt' } : { cls: '', text: 'Daten fehlen' };
-  const row = (exId, v) => (
-    <div class="between mt-4">
-      <span style={{ fontSize: '15px' }}>{exName(exId)}</span>
-      <span class="nowrap"><span class="num" style={{ fontSize: '18px' }}>{fmtNum(v.value, 0)} kg</span> <span class="small muted">aus {fmtNum(v.w)} × {v.r}</span></span>
-    </div>
-  );
+  const chip = p.status === 'schwach' ? { cls: 'stark', text: 'Auffällig' }
+    : p.status === 'knapp' ? { cls: 'leicht', text: p.near === 'unter' ? 'Knapp darunter' : p.near === 'ueber' ? 'Knapp darüber' : 'Uneinheitlich' }
+      : p.status === 'gut' ? { cls: 'gut', text: 'Passt' } : { cls: '', text: 'Daten fehlen' };
+  const val = (v) => <span class="nowrap"><span class="num" style={{ fontSize: '18px' }}>{fmtNum(v.value, 0)} kg</span> <span class="small muted">aus {fmtNum(v.w)} × {v.r}</span></span>;
+  const watch = p.near === 'unter' ? p.other.name : p.near === 'ueber' ? p.base.name : null;
   return (
     <section class="card mt-8" aria-label={`Kraft: ${p.name}`}>
       <div class="between"><h3 style={{ fontSize: '16px', fontWeight: 700 }}>{p.name}</h3><span class={`status-chip ${chip.cls}`}>{chip.text}</span></div>
       {p.status === 'fehlt' ? (
-        <p class="small muted mt-8">Für den Vergleich fehlt {p.missing.map(exName).join(' und ')} aus den letzten 12 Wochen.</p>
+        <p class="small muted mt-8">{p.missingBase
+          ? `Für den Vergleich fehlt ${exName(p.base.ex)} aus den letzten 12 Wochen.`
+          : p.options.length > 1 ? `Für den Vergleich fehlt eine dieser Übungen aus den letzten 12 Wochen: ${p.options.map((o) => exName(o.ex)).join(', ')}.` : `Für den Vergleich fehlt ${exName(p.options[0].ex)} aus den letzten 12 Wochen.`}</p>
       ) : (
         <>
-          <div class="mt-4">{row(p.base.ex, p.a)}{row(p.other.ex, p.b)}</div>
-          <RatioGauge p={p} />
-          <p class="small muted mt-8">{p.other.name}: {pct(p.ratio)} % von {p.base.name} · üblich {pct(p.lo)}{p.hi ? `–${pct(p.hi)}` : ' % oder mehr'}{p.hi ? ' %' : ''}{p.machine ? ' · an Maschinen nur ein grober Anhalt' : ''}</p>
-          {p.weak && <p class="small mt-4"><strong>Mögliche Schwachstelle: {p.weak.name}.</strong> {p.weak.tip}</p>}
-          {p.status === 'knapp' && <p class="small mt-4">Knapp außerhalb des üblichen Bereichs. Behalte {p.near === 'unter' ? p.other.name : p.base.name} im Blick.</p>}
+          <div class="between mt-8"><span style={{ fontSize: '15px', fontWeight: 600 }}>{exName(p.base.ex)}</span>{val(p.a)}</div>
+          {p.items.map((it) => (
+            <div key={it.ex} class="kraft-item mt-12">
+              <div class="between"><span style={{ fontSize: '15px' }}>{exName(it.ex)}</span>{val(it.b)}</div>
+              <RatioGauge it={it} label={exName(it.ex)} />
+              <p class="small muted mt-4">{pct(it.ratio)} % {BASE_DAT[p.base.ex] || `von ${exName(p.base.ex)}`}{it.perDumbbell ? ', je Hantel' : ''} · üblich {pct(it.lo)}{it.hi ? `–${pct(it.hi)} %` : ' % oder mehr'} · <span style={{ color: it.grade === 'unter' || it.grade === 'ueber' ? 'var(--red-text)' : it.grade === 'gut' ? undefined : 'var(--gold)' }}>{GRADE_TEXT[it.grade]}</span>{it.machine ? ' · Maschine, grober Anhalt' : ''}</p>
+            </div>
+          ))}
+          {p.weak && <p class="small mt-12"><strong>Mögliche Schwachstelle: {p.weak.name}.</strong> {p.weak.tip}</p>}
+          {p.status === 'knapp' && (p.machineOnly
+            ? <p class="small mt-12">Deutlich außerhalb, aber nur an einer Maschine gemessen. Maschinen unterscheiden sich stark, deshalb ist das nur ein Hinweis. Mit einer zweiten Übung für {p.other.name === 'Rücken' ? 'den Rücken' : 'die Schultern'} wird die Einschätzung sicherer.</p>
+            : <p class="small mt-12">{watch ? `Knapp außerhalb des üblichen Bereichs. Behalte ${watch} im Blick.` : 'Je nach Übung mal darüber, mal darunter. Im Blick behalten.'}</p>)}
+          {p.items.length > 1 && !p.weak && p.items.some((it) => it.grade === 'unter' || it.grade === 'ueber') && <p class="small muted mt-4">Eine Schwachstelle meldet die App erst, wenn die meisten Übungen deutlich daneben liegen.</p>}
         </>
       )}
     </section>
   );
 }
+
 export function BalanceScreen() {
   const { sessions, profile, pain } = useAppState();
   const report = useMemo(() => balanceReport(sessions), [sessions]);
