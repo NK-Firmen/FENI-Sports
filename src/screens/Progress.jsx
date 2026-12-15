@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAppState, navigate, back } from '../state.js';
 import { TabBar, TopBar, Sheet, Segmented, Empty } from '../components/ui.jsx';
 import { LineChart } from '../components/LineChart.jsx';
-import { IconDown, IconMedal, IconCalendar, IconBody, IconRuler, IconCamera, IconChart } from '../components/Icons.jsx';
+import { IconDown, IconMedal, IconCalendar, IconBody, IconRuler, IconCamera, IconChart, IconTrophy, IconStar } from '../components/Icons.jsx';
 import { exById, exType } from '../data/exercises.js';
 import { weeklySeries, computeBests, fmtBest, fmtNum, fmtDate, relDay, DAY, workOf, fmtSetShort, bestOfSets, repRecords } from '../lib/calc.js';
 
@@ -32,7 +32,9 @@ const MORE = [
   { id: 'body', label: 'Körpermaße', Icon: IconRuler },
   { id: 'photos', label: 'Fotos', Icon: IconCamera },
   { id: 'planreview', label: 'Planbilanz', Icon: IconChart },
-  { id: 'records', label: 'Rekorde', Icon: IconMedal, gold: true }
+  { id: 'records', label: 'Rekorde', Icon: IconMedal, gold: true },
+  { id: 'erfolge', label: 'Erfolge', Icon: IconTrophy, gold: true },
+  { id: 'rueckblick', label: 'Rückblick', Icon: IconStar }
 ];
 function MoreTiles() {
   return (

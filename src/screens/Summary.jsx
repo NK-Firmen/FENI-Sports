@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
 import { useAppState, navigate, goTab, saveSingleDay, toast, updateLastSession, lastStationReps } from '../state.js';
 import { RepStepper } from '../components/RepStepper.jsx';
+import { Badge } from '../components/Badge.jsx';
+import { erfolgById } from '../lib/erfolge.js';
 import { Redirect, Sheet } from '../components/ui.jsx';
 import { IconClose, IconMedal, IconUp, IconNote, IconUsers } from '../components/Icons.jsx';
 import { exById } from '../data/exercises.js';
@@ -15,7 +17,8 @@ export function Summary() {
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
   if (!lastSummary) return <Redirect />;
-  const { session, next, free, dayItems, partner } = lastSummary;
+  const { session, next, free, dayItems, partner, erfolge } = lastSummary;
+  const neu = (erfolge || []).map(erfolgById).filter(Boolean);
   const circuit = session.mode === 'zirkel';
   const focus = session.focus || 'ganzkoerper';
   const stretches = routineItems('stretch', focus, profile?.routines?.stretch?.[focus]);
@@ -45,6 +48,19 @@ export function Summary() {
           <div class="stat"><span class="num">{session.setCount}</span><span class="small">Sätze</span></div>
           <div class="stat"><span class="num">{fmtInt(session.volume)}</span><span class="small">kg bewegt</span></div>
         </div>
+      )}
+
+      {neu.length > 0 && (
+        <section class="card mt-12 erfolg-neu" aria-label="Neue Erfolge">
+          <p class="label" style={{ color: 'var(--gold)' }}>{neu.length === 1 ? 'Neuer Erfolg' : `${neu.length} neue Erfolge`}</p>
+          {neu.map((d) => (
+            <div key={d.id} class="row mt-12" style={{ gap: '14px' }}>
+              <Badge def={d} earned size={52} />
+              <div class="grow"><p style={{ fontWeight: 700, fontSize: '17px' }}>{d.name}</p><p class="small muted">{d.text}</p></div>
+            </div>
+          ))}
+          <button class="text-btn mt-12" onClick={() => navigate('erfolge')}>Alle Erfolge ansehen</button>
+        </section>
       )}
 
       {circuit && !empty && (() => {

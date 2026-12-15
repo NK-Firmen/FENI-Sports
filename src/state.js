@@ -4,6 +4,7 @@ import { BUILTIN_PLANS } from './data/plans.js';
 import { exById, exType, exInc, isExercise } from './data/exercises.js';
 import { guessFocus, ROUTINE_CATALOG, defaultIds, baseValue } from './data/routines.js';
 import { SPORTS } from './data/sports.js';
+import { computeErfolge, mergeErfolge, sameErfolge, nextArchiv, erfolgById } from './lib/erfolge.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
   mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart, lastStationWeight
@@ -41,10 +42,16 @@ export function useAppState() {
 
 // ---------- Hinweise ----------
 let toastTimer = null;
-export function toast(msg) {
+const toastQueue = [];
+function showToast(msg) {
   clearTimeout(toastTimer);
   setState({ toast: msg });
-  toastTimer = setTimeout(() => setState({ toast: null }), 3200);
+  toastTimer = setTimeout(() => { const next = toastQueue.shift(); if (next) showToast(next); else setState({ toast: null }); }, 3200);
+}
+// queue: wartet, bis der gerade sichtbare Hinweis durch ist (z. B. neue Erfolge nach „Training eingetragen“)
+export function toast(msg, { queue = false } = {}) {
+  if (queue && state.toast) { toastQueue.push(msg); return; }
+  showToast(msg);
 }
 
 // ---------- Speicher für das laufende Training (überlebt Neuladen und Schließen) ----------
@@ -203,6 +210,7 @@ export async function enterApp() {
     if (access.status === 'setup') { setState({ boot: 'auth', authView: 'setup' }); return; }
     if (access.status === 'denied') { setState({ boot: 'auth', authView: 'denied' }); return; }
     setState({ profile, ...applyMine(mine), plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
+    afterLoad(mine);
     // Im Hintergrund: Bestenliste auffrischen, dabei vom Partner erfasste Trainings übernehmen
     loadBoard({ members }).catch(() => {});
   } catch (err) {
@@ -222,6 +230,7 @@ async function refreshInBackground() {
       return;
     }
     setState({ access, profile, ...applyMine(mine), plans, members });
+    afterLoad(mine);
     loadBoard({ members }).catch(() => {});
   } catch (err) {
     console.error(err); // ohne Netz bleibt der gespeicherte Stand stehen
@@ -235,6 +244,7 @@ export async function refreshData() {
       syncMine(store, state.user.uid), store.listPlans().catch(() => state.plans), store.listMembers().catch(() => state.members)
     ]);
     setState({ ...applyMine(mine), plans, members, board: null });
+    afterLoad(mine);
   } catch (err) { console.error(err); }
 }
 
@@ -303,7 +313,8 @@ export async function savePlan(plan) {
   };
   await state.store.savePlan(clean);
   const others = state.plans.filter((p) => p.id !== id);
-  setState({ plans: [...others, { ...clean, ownerUid: state.user.uid }] });
+  setState({ plans: [...others, { ...clean, ownerUid: state.user.uid, updatedAt: Date.now() }] });
+  if (!single) toastErfolge(refreshErfolge());
   return id;
 }
 export async function deletePlan(id) {
@@ -592,7 +603,8 @@ export async function finishWorkout() {
   // Für „Als Einzeltag speichern“ nach einem freien Training
   const dayItems = w.items.map((it) => ({ ex: it.ex, sets: Math.max(1, it.sets.filter((s) => !s.warmup).length), min: it.target.min, max: it.target.max, rest: it.target.rest, ...(it.link ? { link: true } : {}) }));
   setWorkout(null);
-  setState({ lastSummary: { session, next, free: w.planId === FREE_PLAN.id, dayItems, partner } });
+  const erfolge = refreshErfolge();
+  setState({ lastSummary: { session, next, free: w.planId === FREE_PLAN.id, dayItems, partner, erfolge } });
   return session;
 }
 const firstNameOf = (name) => String(name || '').trim().split(/\s+/)[0] || '';
@@ -634,6 +646,7 @@ async function importHandovers(people) {
     state.store.saveProfile({ bests, lastSessionAt });
     toast(`${h.fromName || 'Dein Partner'} hat dein Training eingetragen: ${h.dayName}`);
   }
+  if (incoming.length) toastErfolge(refreshErfolge());
 }
 
 export async function saveSingleDay(name, items) {
@@ -752,7 +765,8 @@ export async function finishCircuit() {
     state.store.saveProfile({ lastSessionAt: w.startedAt });
   }
   setWorkout(null);
-  setState({ lastSummary: { session, next: [] } });
+  const erfolge = stationsDone > 0 ? refreshErfolge() : [];
+  setState({ lastSummary: { session, next: [], erfolge } });
   return session;
 }
 
@@ -846,6 +860,7 @@ async function syncBoard({ members: known } = {}) {
   const board = buildBoard(members, next, { offline, at: offline ? next.syncedAt : Date.now() });
   setState({ board, members, boardCache: next });
   importHandovers(people).catch((err) => console.error(err));
+  if (!offline) toastErfolge(refreshErfolge());
   return board;
 }
 
@@ -883,4 +898,63 @@ export async function saveBodyEntry(entry) {
 }
 export async function deleteBodyEntry(id) {
   await writeBody((state.body?.entries || []).filter((e) => e.id !== id));
+}
+
+// ---------- Erfolge ----------
+// Für alle in der Gruppe sichtbar: im Profil als Liste [{ id, at }]. Ältere Trainings (über 380 Tage) stehen zusammengefasst im Archiv.
+function planWeeksMap() {
+  const out = {};
+  for (const p of allPlans()) if (p.kind !== 'single') out[p.id] = Number(p.weeks) || 6;
+  return out;
+}
+export function erfolgContext() {
+  const p = state.profile || {};
+  return {
+    me: state.user?.uid, sessions: state.sessions, sports: state.sports, plans: state.plans, members: state.members, boardCache: state.boardCache,
+    archiv: p.erfolgArchiv, bests: p.bests || {}, planWeeks: planWeeksMap(), cuts: p.currentPlan?.startedAt ? [p.currentPlan.startedAt] : [], now: Date.now()
+  };
+}
+function patchMyMember(patch) {
+  const me = state.user?.uid;
+  const patchMe = (list) => (list || []).map((m) => (m.uid === me ? { ...m, ...patch } : m));
+  return { members: patchMe(state.members), board: state.board ? { ...state.board, members: patchMe(state.board.members) } : state.board };
+}
+// Neu berechnen und speichern; gibt die neu erreichten zurück (beim allerersten Berechnen keine, sonst gäbe es eine Flut)
+export function refreshErfolge() {
+  const p = state.profile;
+  if (!p || !state.user) return [];
+  try {
+    const ctx = erfolgContext();
+    const { earned } = computeErfolge(ctx);
+    const windowStart = Math.max(p.erfolgArchiv?.bis || 0, ctx.now - MINE_DAYS * DAY);
+    const next = mergeErfolge(p.erfolge, earned, { now: ctx.now, windowStart });
+    if (sameErfolge(p.erfolge, next)) return [];
+    const before = new Set((p.erfolge || []).map((e) => e.id));
+    const fresh = p.erfolge ? next.filter((e) => !before.has(e.id)).map((e) => e.id) : [];
+    setState({ profile: { ...state.profile, erfolge: next }, ...patchMyMember({ erfolge: next }) });
+    state.store.saveProfile({ erfolge: next });
+    return fresh;
+  } catch (err) {
+    console.error(err);
+    return [];
+  }
+}
+function toastErfolge(ids) {
+  if (!ids || !ids.length) return;
+  const names = ids.map((id) => erfolgById(id)?.name).filter(Boolean);
+  toast(names.length === 1 ? `Neuer Erfolg: ${names[0]}` : `${names.length} neue Erfolge: ${names.join(', ')}`, { queue: true });
+}
+// Nach dem Laden: Archiv weiterschreiben (nur mit frisch geladenen Trainings) und Erfolge still nachziehen
+function afterLoad(mine) {
+  try {
+    const fresh = mine && mine.res && !mine.res.offline;
+    if (fresh && state.sync && state.sync.fullAt && Date.now() - state.sync.fullAt < 2 * DAY) {
+      const next = nextArchiv(state.profile?.erfolgArchiv, state.sessions);
+      if (next) {
+        setState({ profile: { ...state.profile, erfolgArchiv: next } });
+        state.store.saveProfile({ erfolgArchiv: next });
+      }
+    }
+    if (fresh) refreshErfolge();
+  } catch (err) { console.error(err); }
 }

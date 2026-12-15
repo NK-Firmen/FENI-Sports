@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useAppState, loadBoard, cachedBoard } from '../state.js';
+import { useAppState, loadBoard, cachedBoard, navigate } from '../state.js';
 import { TabBar, Segmented, Sheet, Avatar, Bar, Empty } from '../components/ui.jsx';
 import { IconDown, IconInfo } from '../components/Icons.jsx';
 import { exById, exType } from '../data/exercises.js';
-import { progressPercent, countThisMonth, fmtNum, fmtBest, fmtDate, firstName, activeSec, fmtDuration, monthStart } from '../lib/calc.js';
+import { progressPercent, countThisMonth, fmtNum, fmtBest, fmtDate, firstName, activeSec, fmtDuration, monthStart, relDay, DAY } from '../lib/calc.js';
+import { Badge } from '../components/Badge.jsx';
+import { ERFOLGE, erfolgById } from '../lib/erfolge.js';
+import { fmtErfolgDate } from './Erfolge.jsx';
 
 const MONTH = () => new Date().toLocaleDateString('de-DE', { month: 'long' });
 
@@ -21,6 +24,7 @@ export function Leaderboard() {
   const [exId, setExId] = useState('bankdruecken');
   const [pick, setPick] = useState(false);
   const [err, setErr] = useState('');
+  const [person, setPerson] = useState(null);
   useEffect(() => {
     if (!loaded || Date.now() - loaded.at > 5 * 60 * 1000) loadBoard().catch(() => setErr('Die Bestenliste braucht eine Internetverbindung.'));
   }, []);
@@ -46,6 +50,10 @@ export function Leaderboard() {
   rows.sort((a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity));
   const max = Math.max(...rows.map((r) => r.v || 0), 0.0001);
   const loading = tab !== 'gewicht' && !board;
+  // Erfolge der letzten 30 Tage von allen in der Gruppe
+  const feed = people.flatMap((m) => (m.erfolge || []).map((e) => ({ ...e, m, def: erfolgById(e.id) })))
+    .filter((x) => x.def && x.at >= Date.now() - 30 * DAY).sort((a, b) => b.at - a.at).slice(0, 8);
+  const personList = person ? (person.erfolge || []).map((e) => ({ ...e, def: erfolgById(e.id) })).filter((x) => x.def).sort((a, b) => b.at - a.at) : [];
 
   return (
     <main class="screen has-tabbar">
@@ -66,7 +74,7 @@ export function Leaderboard() {
             const me = r.m.uid === user.uid;
             const top = k === 0 && r.v !== null && r.v > 0;
             return (
-              <li key={r.m.uid} class="card tight row" style={{ background: top ? 'var(--gold-tint)' : undefined, borderColor: top ? 'var(--gold-line)' : me ? 'var(--red)' : undefined, padding: '12px 14px' }}>
+              <li key={r.m.uid}><button class="card tight row rank-row" aria-label={`${firstName(r.m.name)}: ${r.label}. Erfolge ansehen`} onClick={() => (me ? navigate('erfolge') : setPerson(r.m))} style={{ background: top ? 'var(--gold-tint)' : undefined, borderColor: top ? 'var(--gold-line)' : me ? 'var(--red)' : undefined, padding: '12px 14px' }}>
                 <span class="num center" style={{ width: '20px', fontSize: '24px', fontWeight: 800, color: top ? 'var(--gold)' : me ? '#fff' : 'var(--text-2)' }}>{k + 1}</span>
                 <Avatar name={r.m.name} photo={r.m.photo} me={me} gold={top && !me} />
                 <div class="grow">
@@ -76,10 +84,28 @@ export function Leaderboard() {
                   </div>
                   <div class="mt-8"><Bar pct={r.v ? (Math.max(0, r.v) / max) * 100 : 0} tone={top ? 'gold' : me ? '' : 'gray'} /></div>
                 </div>
-              </li>
+              </button></li>
             );
           })}
         </ol>
+      )}
+
+      {feed.length > 0 && (
+        <section class="mt-16" aria-label="Neue Erfolge in der Gruppe">
+          <h2 class="h2" style={{ fontSize: '16px' }}>Neue Erfolge in der Gruppe</h2>
+          <ul class="list mt-8">
+            {feed.map((x) => (
+              <li key={`${x.m.uid}-${x.id}`} class="card tight row" style={{ padding: '10px 14px' }}>
+                <Badge def={x.def} earned size={40} />
+                <div class="grow" style={{ minWidth: 0 }}>
+                  <p style={{ fontWeight: 700 }}>{x.def.name}</p>
+                  <p class="small muted">{firstName(x.m.name)}{x.m.uid === user.uid ? ' (du)' : ''} · {relDay(x.at)}</p>
+                </div>
+                <Avatar name={x.m.name} photo={x.m.photo} size="s" />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section class="card info mt-16">
@@ -93,6 +119,22 @@ export function Leaderboard() {
             {exOptions.map((id) => <li key={id}><button class="list-item" style={{ minHeight: '52px', borderColor: id === exId ? 'var(--red)' : undefined }} onClick={() => { setExId(id); setPick(false); }}><span class="li-title" style={{ fontSize: '15px' }}>{exById(id).name}</span></button></li>)}
           </ul>
         ) : <Empty>Noch keine Bestwerte vorhanden.</Empty>}
+      </Sheet>
+      <Sheet open={!!person} onClose={() => setPerson(null)} title={person ? `Erfolge von ${firstName(person.name)}` : ''}>
+        {person && (personList.length ? (
+          <>
+            <p class="small muted">{personList.length} von {ERFOLGE.length} Erfolgen</p>
+            <div class="badge-grid mt-12">
+              {personList.map((x) => (
+                <div key={x.id} class="badge-cell">
+                  <Badge def={x.def} earned size={52} />
+                  <span class="badge-name">{x.def.name}</span>
+                  <span class="badge-sub">{fmtErfolgDate(x.at)}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : <Empty>Noch keine Erfolge.</Empty>)}
       </Sheet>
       <TabBar active="leaderboard" />
     </main>

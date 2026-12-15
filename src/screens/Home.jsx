@@ -1,7 +1,9 @@
 import { useState, useMemo, useEffect } from 'preact/hooks';
 import { useAppState, navigate, goTab, currentPlanInfo, findPlan, loadBoard, weeklyRecapDue, markWeeklySeen } from '../state.js';
 import { TabBar, Avatar, Bar } from '../components/ui.jsx';
-import { IconPlans, IconChart, IconTrophy, IconMedal, IconPlay, IconRun } from '../components/Icons.jsx';
+import { reviewSeason } from '../lib/rueckblick.js';
+import { reviewSeen, markReviewSeen } from './Rueckblick.jsx';
+import { IconPlans, IconChart, IconTrophy, IconMedal, IconPlay, IconRun, IconClose } from '../components/Icons.jsx';
 import { SportSheet } from '../components/SportSheet.jsx';
 import { StartSheet } from '../components/StartSheet.jsx';
 import { WeeklyRecap, buildRecap } from '../components/WeeklyRecap.jsx';
@@ -27,6 +29,9 @@ export function Home() {
   const info = currentPlanInfo();
   const review = useMemo(() => (info && info.expired ? planReview(info.plan.id, sessions, info.startedAt) : null), [info && info.expired, info && info.plan.id, info && info.startedAt, sessions]);
   const [sheet, setSheet] = useState(false);
+  const season = reviewSeason();
+  const [reviewHidden, setReviewHidden] = useState(() => !season || reviewSeen(user?.uid, season));
+  const showReview = !reviewHidden && sessions.some((s) => new Date(s.startedAt).getFullYear() === season);
   const [sportOpen, setSportOpen] = useState(false);
   const [recap, setRecap] = useState(null);
   // Einmal pro Woche, beim ersten Öffnen ab Montag: Zwischenstand als Ansporn
@@ -98,6 +103,18 @@ export function Home() {
           <button class="btn mt-16" onClick={() => goTab('plans')}>Pläne ansehen</button>
           <button class="btn secondary mt-8" onClick={() => setSheet(true)}><IconPlay color="var(--text)" /> Einzelnen Tag trainieren</button>
           <button class="btn secondary mt-8" onClick={() => setSportOpen(true)}><IconRun size={20} /> Anderen Sport eintragen</button>
+        </section>
+      )}
+
+      {showReview && (
+        <section class="card mt-16" style={{ borderColor: 'var(--gold-line)' }} aria-label="Jahresrückblick">
+          <div class="between">
+            <p class="label" style={{ color: 'var(--gold)' }}>Jahresrückblick</p>
+            <button class="icon-btn" aria-label="Jahresrückblick ausblenden" style={{ margin: '-10px -10px -10px 0' }} onClick={() => { markReviewSeen(user?.uid, season); setReviewHidden(true); }}><IconClose size={18} /></button>
+          </div>
+          <h2 class="display display-m mt-4">Dein Jahr {season}</h2>
+          <p class="muted mt-4" style={{ fontSize: '15px' }}>Trainings, Tonnen, Lieblingsübungen und Erfolge.</p>
+          <button class="btn mt-12" onClick={() => { setReviewHidden(true); navigate('rueckblick'); }}>Ansehen</button>
         </section>
       )}
 

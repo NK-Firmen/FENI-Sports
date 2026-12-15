@@ -3,7 +3,8 @@ import { BUILTIN_PLANS } from '../data/plans.js';
 import { exById, exType, DEFAULT_INC } from '../data/exercises.js';
 import { DAY, roundTo, sessionVolume, sessionSetCount, findRecords, mergeBests, warmupSets, uid } from './calc.js';
 
-const KEY = 'feni.demo.v5';
+import { computeErfolge, mergeErfolge } from './erfolge.js';
+const KEY = 'feni.demo.v6';
 const ME = 'demo-alex';
 
 function load() { try { const raw = localStorage.getItem(KEY); return raw ? JSON.parse(raw) : null; } catch { return null; } }
@@ -108,6 +109,14 @@ function seed(now = Date.now()) {
       { id: 'c', name: 'Beine C', focus: 'beine', items: [{ ex: 'goblet_squat', sets: 3, min: 10, max: 12, rest: 90 }, { ex: 'beinbeuger', sets: 4, min: 10, max: 12, rest: 60 }, { ex: 'wadenheben_bp', sets: 4, min: 12, max: 15, rest: 60 }] }
     ]
   };
+  // Erfolge der anderen (die eigene Person berechnet die App selbst)
+  const members = PEOPLE.map((p) => ({ uid: p.uid, name: p.name }));
+  const plans = Object.entries(db.plans).map(([id, pl]) => ({ id, ...pl }));
+  for (const p of PEOPLE) {
+    if (p.uid === ME) continue;
+    const { earned } = computeErfolge({ me: p.uid, sessions: db.sessions[p.uid].filter((x) => x.kind !== 'sport'), members, plans, planWeeks: { ppl: 6 }, now });
+    db.users[p.uid].erfolge = mergeErfolge(null, earned, { now });
+  }
   return db;
 }
 
