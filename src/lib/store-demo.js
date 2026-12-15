@@ -137,6 +137,8 @@ export function createDemoStore() {
     async listMembers() { return Object.entries(db.users).map(([id, u]) => ({ uid: id, ...u })); },
     async listMySessions(since) { return this.listSessionsOf(ME, since); },
     async listSessionsOf(id, since) { return (db.sessions[id] || []).filter((s) => s.startedAt >= since).map((s) => ({ ...s })); },
+    // Testversion: alles liegt schon auf dem Handy, darum immer der komplette Stand
+    async syncSessions(id, { since }) { return { full: true, items: await this.listSessionsOf(id, since), mark: null }; },
     async saveSession(session) {
       const list = (db.sessions[ME] || []).filter((s) => s.id !== session.id);
       list.push(session); list.sort((a, b) => b.startedAt - a.startedAt);

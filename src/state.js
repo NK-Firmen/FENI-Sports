@@ -15,7 +15,7 @@ let state = {
   boot: 'loading', authView: 'login', store: null, mode: null,
   user: null, access: null, profile: null, members: [], sessions: [], sports: [], plans: [],
   nav: [{ name: 'home', params: {} }], workout: null, toast: null, updateReady: false,
-  board: null, lastSummary: null, error: null
+  board: null, boardCache: null, sync: null, lastSummary: null, error: null
 };
 const listeners = new Set();
 let version = 0;
@@ -57,23 +57,37 @@ function setWorkout(w) { persistWorkout(w); setState({ workout: w }); }
 
 // ---------- Letzter Stand auf dem Handy, damit die App sofort startet ----------
 const SNAP_KEY = 'feni.snapshot';
-const SNAP_KEYS = ['access', 'profile', 'sessions', 'sports', 'plans', 'members'];
+const SNAP_KEYS = ['access', 'profile', 'sessions', 'sports', 'plans', 'members', 'sync'];
+const BOARD_KEY = 'feni.boardcache';
 function readSnapshot() {
   try {
     const s = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
     return s && s.v === 1 && s.user && s.user.uid && s.profile ? s : null;
   } catch { return null; }
 }
-function clearSnapshot() { try { localStorage.removeItem(SNAP_KEY); } catch { /* egal */ } }
+function clearSnapshot() {
+  try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem(BOARD_KEY); } catch { /* egal */ }
+}
 function writeSnapshot() {
   if (state.mode !== 'firebase' || state.boot !== 'app' || !state.user || !state.profile) return;
-  const { user, access, profile, sessions, sports, plans, members } = state;
-  const snap = { v: 1, user, access, profile, sessions, sports, plans, members, savedAt: Date.now() };
+  const { user, access, profile, sessions, sports, plans, members, sync } = state;
+  const snap = { v: 1, user, access, profile, sessions, sports, plans, members, sync, savedAt: Date.now() };
   try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch {
-    // Speicher voll: dann nur die letzten Monate merken
+    // Speicher voll: dann nur die letzten Monate merken und beim nächsten Start wieder alles laden
     const recent = (list) => list.filter((s) => s.startedAt >= Date.now() - 120 * DAY);
-    try { localStorage.setItem(SNAP_KEY, JSON.stringify({ ...snap, sessions: recent(sessions), sports: recent(sports) })); } catch { clearSnapshot(); }
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify({ ...snap, sessions: recent(sessions), sports: recent(sports), sync: null })); } catch { clearSnapshot(); }
   }
+}
+// Bestenliste: Trainings der anderen aus den letzten 6 Wochen, damit nur noch Änderungen geholt werden müssen
+function readBoardCache(uid) {
+  try {
+    const c = JSON.parse(localStorage.getItem(BOARD_KEY) || 'null');
+    return c && c.v === 1 && c.uid === uid && c.people ? c : null;
+  } catch { return null; }
+}
+function writeBoardCache(cache) {
+  if (state.mode !== 'firebase') return;
+  try { localStorage.setItem(BOARD_KEY, JSON.stringify(cache)); } catch { try { localStorage.removeItem(BOARD_KEY); } catch { /* egal */ } }
 }
 let snapTimer = null;
 function scheduleSnapshot() { clearTimeout(snapTimer); snapTimer = setTimeout(writeSnapshot, 400); }
@@ -88,48 +102,106 @@ export function boot(store) {
     setState({ user: snap.user });
     setState({
       access: snap.access, profile: snap.profile, sessions: snap.sessions || [], sports: snap.sports || [], plans: snap.plans || [], members: snap.members || [],
-      workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }]
+      sync: snap.sync || null, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }]
     });
+    // Letzter Stand der Bestenliste: wird beim Öffnen sofort gezeigt und dabei aufgefrischt
+    const cache = readBoardCache(snap.user.uid);
+    if (cache) setState({ boardCache: cache });
   }
   store.onAuth(async (user) => {
-    if (!user) { clearSnapshot(); setState({ boot: 'auth', authView: 'login', user: null, profile: null }); return; }
+    if (!user) {
+      clearSnapshot(); savedHere.clear();
+      setState({ boot: 'auth', authView: 'login', user: null, profile: null, sessions: [], sports: [], sync: null, board: null, boardCache: null });
+      return;
+    }
     if (snap && state.boot === 'app' && state.user && state.user.uid === user.uid && user.emailVerified) {
       setState({ user });
       await refreshInBackground();
       return;
     }
-    if (snap && state.user && state.user.uid !== user.uid) clearSnapshot();
+    if (snap && state.user && state.user.uid !== user.uid) {
+      clearSnapshot(); savedHere.clear();
+      setState({ sessions: [], sports: [], sync: null, board: null, boardCache: null });
+    }
     setState({ user });
     if (!user.emailVerified) { setState({ boot: 'auth', authView: 'verify' }); return; }
     await enterApp();
   });
 }
 
+// ---------- Nachladen: nur neue, geänderte oder gelöschte Trainings holen ----------
+const FULL_SYNC_EVERY = DAY; // Sicherheitsnetz: einmal am Tag wird trotzdem alles komplett geladen
+const MINE_DAYS = 400;
+const BOARD_DAYS = 42;
+const laterMark = (a, b) => (!a ? b : !b ? a : (b.s > a.s || (b.s === a.s && b.n > a.n)) ? b : a);
+// Änderungen einarbeiten: Gelöschtes raus, Neues und Geändertes rein, nur im Zeitraum
+function mergeChanges(list, changes, since) {
+  const map = new Map(list.map((s) => [s.id, s]));
+  for (const c of changes) { if (c.deleted) map.delete(c.id); else map.set(c.id, c); }
+  return [...map.values()].filter((s) => s.startedAt >= since).sort((a, b) => b.startedAt - a.startedAt);
+}
+// Auf diesem Handy gespeichert oder gelöscht, seit die App läuft (geht beim Komplettladen nicht verloren)
+const savedHere = new Set();
+
+// Eigene Trainings: mit Stand nur die Änderungen, sonst (neues Handy, einmal am Tag) alles der letzten 400 Tage
+let mineSync = null;
+function syncMine(store, uid) {
+  if (mineSync) return mineSync;
+  const since = Date.now() - MINE_DAYS * DAY;
+  const meta = state.sync && state.sync.uid === uid ? state.sync : null;
+  const full = !meta || !meta.mark || Date.now() - (meta.fullAt || 0) > FULL_SYNC_EVERY;
+  mineSync = store.syncSessions(uid, { since, mark: full ? null : meta.mark })
+    .then((res) => ({ res, uid, since }))
+    .finally(() => { mineSync = null; });
+  return mineSync;
+}
+// Erst beim Übernehmen mit dem aktuellen Stand verbinden, falls inzwischen ein Training dazukam
+function applyMine(result) {
+  if (!result || !state.user || state.user.uid !== result.uid) return {};
+  const { res, uid, since } = result;
+  const meta = state.sync && state.sync.uid === uid ? state.sync : null;
+  const local = [...state.sessions, ...state.sports];
+  if (res.offline) {
+    // Ohne Netz bleibt der Stand auf dem Handy; nur wenn noch gar nichts da ist, das Zwischengespeicherte nehmen
+    if (!meta && !local.length && res.items) return splitSessions(res.items.filter((s) => !s.deleted && s.startedAt >= since));
+    return {};
+  }
+  let all;
+  if (res.full) {
+    const ids = new Set(res.items.map((s) => s.id));
+    all = [...res.items.filter((s) => !s.deleted), ...local.filter((s) => savedHere.has(s.id) && !ids.has(s.id))]
+      .filter((s) => s.startedAt >= since).sort((a, b) => b.startedAt - a.startedAt);
+  } else {
+    all = mergeChanges(local, res.items, since);
+  }
+  const sync = { uid, mark: res.full ? res.mark : laterMark(meta && meta.mark, res.mark), fullAt: res.full ? Date.now() : (meta && meta.fullAt) || 0 };
+  return { ...splitSessions(all), sync };
+}
+
 // Zugang und Daten gleichzeitig laden statt nacheinander
 async function loadEverything(store) {
   const data = Promise.all([
     store.loadProfile(),
-    store.listMySessions(Date.now() - 400 * DAY),
+    syncMine(store, state.user.uid),
     store.listPlans().catch(() => []),
     store.listMembers().catch(() => [])
   ]);
   data.catch(() => { /* ohne Freischaltung dürfen die Daten nicht gelesen werden */ });
   const access = await store.getAccess();
   if (access.status !== 'member') return { access };
-  const [profile, all, plans, members] = await data;
-  const { sessions, sports } = splitSessions(all);
-  return { access, profile, sessions, sports, plans, members };
+  const [profile, mine, plans, members] = await data;
+  return { access, profile, mine, plans, members };
 }
 
 export async function enterApp() {
   const { store } = state;
   setState({ boot: 'loading' });
   try {
-    const { access, profile, sessions, sports, plans, members } = await loadEverything(store);
+    const { access, profile, mine, plans, members } = await loadEverything(store);
     setState({ access });
     if (access.status === 'setup') { setState({ boot: 'auth', authView: 'setup' }); return; }
     if (access.status === 'denied') { setState({ boot: 'auth', authView: 'denied' }); return; }
-    setState({ profile, sessions, sports, plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
+    setState({ profile, ...applyMine(mine), plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
   } catch (err) {
     console.error(err);
     setState({ boot: 'auth', authView: 'error', error: store.errorText(err) });
@@ -139,14 +211,14 @@ export async function enterApp() {
 async function refreshInBackground() {
   const { store } = state;
   try {
-    const { access, profile, sessions, sports, plans, members } = await loadEverything(store);
+    const { access, profile, mine, plans, members } = await loadEverything(store);
     if (state.boot !== 'app') return;
     if (access.status !== 'member') {
       clearSnapshot();
-      setState({ access, boot: 'auth', authView: access.status === 'setup' ? 'setup' : 'denied' });
+      setState({ access, boot: 'auth', authView: access.status === 'setup' ? 'setup' : 'denied', sync: null, board: null, boardCache: null });
       return;
     }
-    setState({ access, profile, sessions, sports, plans, members });
+    setState({ access, profile, ...applyMine(mine), plans, members });
   } catch (err) {
     console.error(err); // ohne Netz bleibt der gespeicherte Stand stehen
   }
@@ -155,10 +227,10 @@ async function refreshInBackground() {
 export async function refreshData() {
   const { store } = state;
   try {
-    const [all, plans, members] = await Promise.all([
-      store.listMySessions(Date.now() - 400 * DAY), store.listPlans().catch(() => state.plans), store.listMembers().catch(() => state.members)
+    const [mine, plans, members] = await Promise.all([
+      syncMine(store, state.user.uid), store.listPlans().catch(() => state.plans), store.listMembers().catch(() => state.members)
     ]);
-    setState({ ...splitSessions(all), plans, members, board: null });
+    setState({ ...applyMine(mine), plans, members, board: null });
   } catch (err) { console.error(err); }
 }
 
@@ -415,6 +487,7 @@ export async function finishWorkout() {
     return null;
   }).filter(Boolean);
   if (exercises.length) {
+    savedHere.add(session.id);
     await state.store.saveSession(session);
     const bests = mergeBests(state.profile?.bests || {}, exercises, w.startedAt);
     const sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)].sort((a, b) => b.startedAt - a.startedAt);
@@ -523,6 +596,7 @@ export async function finishCircuit() {
     stationsDone, roundsDone: Math.floor(stationsDone / n), exercises: [], volume: 0, setCount: 0, prs: []
   };
   if (stationsDone > 0) {
+    savedHere.add(session.id);
     await state.store.saveSession(session);
     const sessions = [session, ...state.sessions.filter((s) => s.id !== session.id)].sort((a, b) => b.startedAt - a.startedAt);
     setState({ sessions, profile: { ...state.profile, lastSessionAt: w.startedAt }, board: null });
@@ -542,11 +616,13 @@ export async function saveSport({ sport, name, day, minutes }) {
   const startedAt = isToday ? now.getTime() : new Date(y, m - 1, d, 12, 0, 0).getTime();
   const label = sport === 'sonstiges' ? (name || '').trim() : SPORTS.find((s) => s.id === sport)?.name || 'Sport';
   const entry = { id: uid(), kind: 'sport', sport, name: label, startedAt, durationSec: Math.round(minutes * 60), createdAt: Date.now() };
+  savedHere.add(entry.id);
   await state.store.saveSession(entry);
   setState({ sports: [entry, ...state.sports].sort((a, b) => b.startedAt - a.startedAt), board: null });
   return entry;
 }
 export async function deleteSport(id) {
+  savedHere.delete(id);
   await state.store.deleteSession(id);
   setState({ sports: state.sports.filter((s) => s.id !== id), board: null });
 }
@@ -570,11 +646,55 @@ export function markWeeklySeen(now = Date.now()) {
 }
 
 // ---------- Bestenliste ----------
-export async function loadBoard() {
-  const since = Date.now() - 42 * DAY;
-  const members = await state.store.listMembers().catch(() => state.members);
-  const lists = await Promise.all(members.map((m) => state.store.listSessionsOf(m.uid, since).catch(() => [])));
-  const board = { at: Date.now(), members: members.map((m, i) => ({ ...m, ...splitSessions(lists[i]) })) };
-  setState({ board, members });
+// Eigene Trainings kommen vom Handy, die der anderen aus dem Zwischenspeicher plus den Änderungen seit dem letzten Stand
+function buildBoard(members, cache, { offline = false, at = Date.now() } = {}) {
+  const me = state.user && state.user.uid;
+  const since = Date.now() - BOARD_DAYS * DAY;
+  const mine = { sessions: state.sessions.filter((s) => s.startedAt >= since), sports: state.sports.filter((s) => s.startedAt >= since) };
+  const people = (cache && cache.people) || {};
+  return {
+    at, offline, syncedAt: (cache && cache.syncedAt) || 0,
+    members: members.map((m) => ({ ...m, ...(m.uid === me ? mine : splitSessions((people[m.uid] && people[m.uid].items) || [])) }))
+  };
+}
+// Letzter Stand der Bestenliste, solange sie neu geladen wird (z. B. direkt nach einem Training oder ohne Netz)
+export function cachedBoard() {
+  return state.boardCache && state.user && state.boardCache.uid === state.user.uid ? buildBoard(state.members, state.boardCache, { at: 0 }) : null;
+}
+let boardSync = null;
+export function loadBoard() {
+  if (!boardSync) boardSync = syncBoard().finally(() => { boardSync = null; });
+  return boardSync;
+}
+async function syncBoard() {
+  const { store } = state;
+  const me = state.user && state.user.uid;
+  const since = Date.now() - BOARD_DAYS * DAY;
+  const members = await store.listMembers().catch(() => state.members);
+  const cache = state.boardCache && state.boardCache.uid === me ? state.boardCache : { v: 1, uid: me, fullAt: 0, syncedAt: 0, people: {} };
+  const full = Date.now() - (cache.fullAt || 0) > FULL_SYNC_EVERY;
+  const others = members.filter((m) => m.uid !== me);
+  const results = await Promise.all(others.map((m) => {
+    const old = cache.people[m.uid];
+    return store.syncSessions(m.uid, { since, mark: full || !old ? null : old.mark }).catch(() => ({ offline: true }));
+  }));
+  const people = {};
+  let offline = false;
+  others.forEach((m, i) => {
+    const res = results[i];
+    const old = cache.people[m.uid];
+    if (res.offline) {
+      offline = true;
+      if (old) people[m.uid] = { mark: old.mark, items: old.items.filter((s) => s.startedAt >= since) };
+      else if (res.items) people[m.uid] = { mark: null, items: res.items.filter((s) => !s.deleted && s.startedAt >= since) };
+      return;
+    }
+    const items = res.full ? res.items.filter((s) => !s.deleted && s.startedAt >= since) : mergeChanges(old ? old.items : [], res.items, since);
+    people[m.uid] = { mark: res.full ? res.mark : laterMark(old && old.mark, res.mark), items };
+  });
+  const next = { v: 1, uid: me, fullAt: full && !offline ? Date.now() : cache.fullAt || 0, syncedAt: offline ? cache.syncedAt || 0 : Date.now(), people };
+  writeBoardCache(next);
+  const board = buildBoard(members, next, { offline, at: offline ? next.syncedAt : Date.now() });
+  setState({ board, members, boardCache: next });
   return board;
 }

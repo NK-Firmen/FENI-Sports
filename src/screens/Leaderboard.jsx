@@ -1,20 +1,28 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useAppState, loadBoard } from '../state.js';
+import { useAppState, loadBoard, cachedBoard } from '../state.js';
 import { TabBar, Segmented, Sheet, Avatar, Bar, Empty } from '../components/ui.jsx';
 import { IconDown, IconInfo } from '../components/Icons.jsx';
 import { exById, exType } from '../data/exercises.js';
-import { progressPercent, countThisMonth, fmtNum, fmtBest, firstName, activeSec, fmtDuration, monthStart } from '../lib/calc.js';
+import { progressPercent, countThisMonth, fmtNum, fmtBest, fmtDate, firstName, activeSec, fmtDuration, monthStart } from '../lib/calc.js';
 
 const MONTH = () => new Date().toLocaleDateString('de-DE', { month: 'long' });
 
+// „von heute, 12:55 Uhr“ oder „vom 14. Dez., 18:20 Uhr“
+function standText(ts) {
+  const d = new Date(ts);
+  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? `von heute, ${time} Uhr` : `vom ${fmtDate(ts)}, ${time} Uhr`;
+}
+
 export function Leaderboard() {
-  const { board, members, user } = useAppState();
+  const { board: loaded, boardCache, members, user } = useAppState();
+  const board = useMemo(() => loaded || cachedBoard(), [loaded, boardCache, members, user]);
   const [tab, setTab] = useState('steigerung');
   const [exId, setExId] = useState('bankdruecken');
   const [pick, setPick] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => {
-    if (!board || Date.now() - board.at > 5 * 60 * 1000) loadBoard().catch(() => setErr('Die Bestenliste braucht eine Internetverbindung.'));
+    if (!loaded || Date.now() - loaded.at > 5 * 60 * 1000) loadBoard().catch(() => setErr('Die Bestenliste braucht eine Internetverbindung.'));
   }, []);
 
   const people = board?.members || members;
@@ -50,6 +58,7 @@ export function Leaderboard() {
       ) : (
         <p class="small muted mt-8">{tab === 'steigerung' ? 'Letzte 6 Wochen · alle Übungen im Schnitt' : tab === 'aktivitaet' ? `Aktive Zeit im ${MONTH()} · Training und anderer Sport` : `Trainings im ${MONTH()}`}</p>
       )}
+      {board?.offline && tab !== 'gewicht' && <p class="small muted mt-4">{board.syncedAt ? `Ohne Netz · Stand ${standText(board.syncedAt)}` : 'Ohne Netz · noch kein gespeicherter Stand'}</p>}
 
       {err && !board && tab !== 'gewicht' ? <Empty>{err}</Empty> : loading ? <Empty>Lade Bestenliste …</Empty> : (
         <ol class="list mt-12" aria-label="Rangliste">

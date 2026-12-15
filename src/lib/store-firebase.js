@@ -8,7 +8,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy, limit,
-  writeBatch, serverTimestamp, connectFirestoreEmulator
+  writeBatch, serverTimestamp, Timestamp, connectFirestoreEmulator
 } from 'firebase/firestore';
 
 const AUTH_ERRORS = {
@@ -61,6 +61,34 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
   const sessionsCol = (uid) => collection(db, 'users', uid, 'sessions');
   const withId = (d) => ({ id: d.id, ...d.data() });
 
+  // Nur mit den Test-Emulatoren: zählt die gelesenen Dokumente, so wie Firebase sie berechnet (jede Abfrage mindestens 1)
+  const reads = { docs: 0, queries: 0 };
+  if (emulator && typeof window !== 'undefined') window.__feniReads = reads;
+  const gets = async (q) => {
+    const snap = await getDocs(q);
+    if (!snap.metadata.fromCache) { reads.queries += 1; reads.docs += Math.max(1, snap.size); }
+    return snap;
+  };
+  const get1 = async (ref) => {
+    const snap = await getDoc(ref);
+    if (!snap.metadata.fromCache) { reads.queries += 1; reads.docs += 1; }
+    return snap;
+  };
+
+  // Trainings tragen die Zeit ihrer letzten Änderung (vom Server, nicht von der Uhr des Handys).
+  // Danach wird beim Nachladen gefragt; gelöschte Einträge bleiben als „gelöscht“ markiert, damit alle Handys davon erfahren.
+  const sessionOf = (d) => {
+    const data = d.data();
+    const t = data.updatedAt;
+    return { id: d.id, ...data, updatedAt: t && typeof t.toMillis === 'function' ? t.toMillis() : null };
+  };
+  // Stand fürs Nachladen: späteste Änderungszeit, genau auf die Nanosekunde
+  const laterMark = (a, b) => (!a ? b : !b ? a : (b.s > a.s || (b.s === a.s && b.n > a.n)) ? b : a);
+  const markOf = (docs, start) => docs.reduce((m, d) => {
+    const t = d.get('updatedAt');
+    return t && typeof t.toMillis === 'function' ? laterMark(m, { s: t.seconds, n: t.nanoseconds }) : m;
+  }, start);
+
   return {
     mode: 'firebase',
     errorText,
@@ -86,8 +114,8 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
 
     // Zugang: Gibt es schon eine Gruppe? Ist die eigene E-Mail freigeschaltet?
     async getAccess() {
-      const readGroup = () => getDoc(doc(db, 'config', 'group')).then((g) => ({ g }), (err) => ({ err }));
-      const [meta, first] = await Promise.all([getDoc(doc(db, 'config', 'meta')), readGroup()]);
+      const readGroup = () => get1(doc(db, 'config', 'group')).then((g) => ({ g }), (err) => ({ err }));
+      const [meta, first] = await Promise.all([get1(doc(db, 'config', 'meta')), readGroup()]);
       if (!meta.exists()) return { status: 'setup' };
       let res = first;
       if (res.err && res.err.code === 'permission-denied' && me()) {
@@ -116,7 +144,7 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
     async loadProfile() {
       const u = me();
       const ref = doc(db, 'users', u.uid);
-      const snap = await getDoc(ref);
+      const snap = await get1(ref);
       if (snap.exists()) return { uid: u.uid, ...snap.data() };
       const fresh = { name: u.displayName || u.email.split('@')[0], email: (u.email || '').toLowerCase(), createdAt: Date.now(), currentPlan: null, geraete: {}, bests: {}, prefs: { sound: true } };
       await setDoc(ref, fresh);
@@ -124,27 +152,41 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
     },
     saveProfile(patch) { return fire(setDoc(doc(db, 'users', myUid()), patch, { merge: true })); },
     async listMembers() {
-      const snap = await getDocs(collection(db, 'users'));
+      const snap = await gets(collection(db, 'users'));
       return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
     },
 
     async listMySessions(sinceTs) { return this.listSessionsOf(myUid(), sinceTs); },
     async listSessionsOf(uid, sinceTs) {
       const q = query(sessionsCol(uid), where('startedAt', '>=', sinceTs), orderBy('startedAt', 'desc'), limit(1000));
-      const snap = await getDocs(q);
-      return snap.docs.map(withId);
+      const snap = await gets(q);
+      return snap.docs.map(sessionOf).filter((s) => !s.deleted);
+    },
+    // Trainings einer Person holen. Mit Stand (mark): nur was seitdem neu, geändert oder gelöscht ist.
+    // Ohne Stand oder bei sehr vielen Änderungen: alles ab „since“. Ohne Netz: offline, dann bleibt alles, wie es ist.
+    async syncSessions(uid, { since, mark = null, max = 300 }) {
+      const col = sessionsCol(uid);
+      if (mark) {
+        const snap = await gets(query(col, where('updatedAt', '>', new Timestamp(mark.s, mark.n)), orderBy('updatedAt'), limit(max)));
+        if (snap.metadata.fromCache) return { offline: true };
+        if (snap.size < max) return { full: false, items: snap.docs.map(sessionOf), mark: markOf(snap.docs, mark) };
+      }
+      const snap = await gets(query(col, where('startedAt', '>=', since), orderBy('startedAt', 'desc'), limit(1000)));
+      if (snap.metadata.fromCache) return { offline: true, items: snap.docs.map(sessionOf) };
+      return { full: true, items: snap.docs.map(sessionOf), mark: markOf(snap.docs, { s: 0, n: 0 }) };
     },
     saveSession(session) {
       const { id, ...data } = session;
-      return fire(setDoc(doc(db, 'users', myUid(), 'sessions', id), data));
+      return fire(setDoc(doc(db, 'users', myUid(), 'sessions', id), { ...data, updatedAt: serverTimestamp() }));
     },
-    deleteSession(id) { return fire(deleteDoc(doc(db, 'users', myUid(), 'sessions', id))); },
+    // Nicht entfernen, sondern als gelöscht markieren: so bekommen es auch die anderen Handys beim Nachladen mit
+    deleteSession(id) { return fire(setDoc(doc(db, 'users', myUid(), 'sessions', id), { deleted: true, updatedAt: serverTimestamp() }, { merge: true })); },
 
     async listPlans() {
       const uidMe = myUid();
       const [shared, own] = await Promise.all([
-        getDocs(query(collection(db, 'plans'), where('visibility', '==', 'all'))),
-        getDocs(query(collection(db, 'plans'), where('ownerUid', '==', uidMe)))
+        gets(query(collection(db, 'plans'), where('visibility', '==', 'all'))),
+        gets(query(collection(db, 'plans'), where('ownerUid', '==', uidMe)))
       ]);
       const map = new Map();
       [...shared.docs, ...own.docs].forEach((d) => map.set(d.id, withId(d)));
