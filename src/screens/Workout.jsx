@@ -1,13 +1,14 @@
+import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { toast } from '../state.js';
 import {
   useAppState, navigate, goTab, setIdx, updateSet, toggleSet, addSet, removeSet, addExercise, removeExercise,
   adjustRest, endRest, hideRest, finishWorkout, discardWorkout, setAssist,
-  skipExercise, resumeExercise, nextOpenIndex, isOpenItem, skippedItems
+  skipExercise, resumeExercise, nextOpenIndex, isOpenItem, skippedItems, setView, setItemNote, toggleLink, supersetOf
 } from '../state.js';
-import { TopBar, Sheet, Confirm, Redirect } from '../components/ui.jsx';
+import { TopBar, Sheet, Confirm, Redirect, Segmented } from '../components/ui.jsx';
 import { ExercisePicker } from '../components/ExercisePicker.jsx';
-import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash, IconSkip } from '../components/Icons.jsx';
+import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash, IconSkip, IconLink, IconNote } from '../components/Icons.jsx';
 import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
 import { fmtNum, fmtClock, fmtSetShort, parseNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
@@ -55,6 +56,8 @@ export function Workout() {
   const [finishAsk, setFinishAsk] = useState(false);
   const [discardAsk, setDiscardAsk] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
   useTicker(500);
 
   const rest = workout?.rest;
@@ -87,8 +90,16 @@ export function Workout() {
   const type = exType(ex);
   const inc = exInc(ex, profile?.geraete);
   const hint = hintFor(item, ex, inc);
-  const currentJ = item.sets.findIndex((s) => !s.done);
-  const lastWork = item.last?.sets || [];
+  // Partner-Modus: umschalten zwischen deinen Sätzen und denen deines Partners
+  const pMode = !!workout.partnerMode && !!item.p;
+  const view = pMode && workout.view === 'partner' ? 'partner' : 'me';
+  const rows = view === 'partner' ? item.p.sets : item.sets;
+  const currentJ = rows.findIndex((s) => !s.done);
+  const lastWork = (view === 'partner' ? item.p.last?.sets : item.last?.sets) || [];
+  const otherOpen = pMode && (view === 'partner' ? item.sets : item.p.sets).some((s) => !s.done && !s.warmup);
+  const assistValue = (view === 'partner' ? item.p.assist : item.assist) || '';
+  const chain = supersetOf(workout.items, i);
+  const chainNames = chain.filter((k) => k !== i).map((k) => exById(workout.items[k].ex).name);
   const settings = profile?.geraete?.[item.ex]?.fields || {};
   const settingText = Object.entries(settings).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
   const adjNext = workout.items[i + 1]; // für die Pfeile: einfach die folgende Übung
@@ -96,7 +107,7 @@ export function Workout() {
   const next = nextIdx >= 0 ? workout.items[nextIdx] : null;
   const nextEx = next ? exById(next.ex) : null;
   const nextSettings = next ? Object.entries(profile?.geraete?.[next.ex]?.fields || {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') : '';
-  const workSetNo = (j) => item.sets.slice(0, j + 1).filter((s) => !s.warmup).length;
+  const workSetNo = (j) => rows.slice(0, j + 1).filter((s) => !s.warmup).length;
   const skipped = skippedItems(workout);
   const allDone = workout.items.every((it) => it.skipped || it.sets.every((s) => s.done || s.warmup));
   const finishText = skipped.length
@@ -113,18 +124,20 @@ export function Workout() {
   // Bei Übungen mit Gewicht muss vor dem Abhaken ein Gewicht drinstehen
   const tryToggle = (j) => {
     unlockAudio();
-    const s = item.sets[j];
-    if (!s.done && type === 'weight' && !(Number(s.w) > 0) && !(item.prog?.weight > 0)) {
+    const s = rows[j];
+    const known = view === 'me' && item.prog?.weight > 0;
+    if (!s.done && type === 'weight' && !(Number(s.w) > 0) && !known) {
       toast('Trag zuerst das Gewicht ein.');
       const el = document.querySelectorAll('.set-row')[j]?.querySelector('input');
       if (el) el.focus();
       return;
     }
-    toggleSet(i, j);
+    toggleSet(i, j, view);
   };
   const primary = () => {
     unlockAudio();
     if (currentJ >= 0) { tryToggle(currentJ); return; }
+    if (otherOpen) { setView(view === 'partner' ? 'me' : 'partner'); return; }
     if (next) { setIdx(nextIdx); window.scrollTo(0, 0); return; }
     setFinishAsk(true);
   };
@@ -133,9 +146,12 @@ export function Workout() {
     const name = ex.name;
     if (skipExercise(i)) { window.scrollTo(0, 0); toast(`${name} übersprungen`); } else setFinishAsk(true);
   };
+  const whoText = view === 'partner' ? ` · ${workout.partnerName}` : '';
   const primaryLabel = currentJ >= 0
-    ? (item.sets[currentJ].warmup ? 'Aufwärmsatz abhaken' : `Satz ${workSetNo(currentJ)} abhaken`)
-    : next ? 'Nächste Übung' : 'Training beenden';
+    ? (rows[currentJ].warmup ? 'Aufwärmsatz abhaken' : `Satz ${workSetNo(currentJ)} abhaken${whoText}`)
+    : otherOpen ? (view === 'partner' ? 'Zu deinen Sätzen' : `Sätze von ${workout.partnerName}`)
+      : next ? 'Nächste Übung' : 'Training beenden';
+  const openNote = () => { setNoteText(item.note || ''); setNoteOpen(true); };
 
   return (
     <main class="screen has-actionbar">
@@ -163,8 +179,10 @@ export function Workout() {
           </div>
           <h1 class="display display-m" style={{ fontSize: '34px' }}>{ex.name}</h1>
           <p class="small muted mt-4" style={{ fontSize: '14px' }}>{EQUIPMENT[ex.equipment]} · {item.target.sets} Sätze · {item.target.min}–{item.target.max} {type === 'time' ? 'Sek.' : 'Wdh.'}{ex.perSide ? ' je Seite' : ''}{ex.pair ? ' · kg je Hantel' : ''}</p>
+          {chainNames.length > 0 && <p class="small mt-4 row superset-note"><IconLink size={16} color="var(--red-text)" /> Supersatz mit {chainNames.join(' und ')}</p>}
         </div>
         <div class="row" style={{ gap: '8px' }}>
+          <button class="icon-btn square" aria-label={item.note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'} onClick={openNote}><IconNote size={20} color={item.note ? 'var(--red-text)' : undefined} /></button>
           <button class="icon-btn square" aria-label="Alle Übungen" onClick={() => setOverview(true)}><IconList size={20} /></button>
           <button class="icon-btn square" aria-label={`Anleitung zu ${ex.name}`} onClick={() => navigate('exercise', { id: ex.id })}><IconInfo size={22} /></button>
         </div>
@@ -186,14 +204,31 @@ export function Workout() {
         </section>
       )}
 
-      <section class="card hint mt-12" aria-label="Hinweis">
-        {hint.up ? <IconUp size={22} color="var(--red-text)" /> : <IconInfo size={22} color="var(--red-text)" />}
-        <p style={{ lineHeight: 1.4 }}><strong class="red-text">{hint.title}</strong> {hint.text}</p>
-      </section>
+      {view === 'me' ? (
+        <section class="card hint mt-12" aria-label="Hinweis">
+          {hint.up ? <IconUp size={22} color="var(--red-text)" /> : <IconInfo size={22} color="var(--red-text)" />}
+          <p style={{ lineHeight: 1.4 }}><strong class="red-text">{hint.title}</strong> {hint.text}</p>
+        </section>
+      ) : (
+        <p class="small muted mt-12">Du trägst gerade die Sätze von {workout.partnerName} ein. „Letztes Mal“ zeigt seine Werte aus den letzten 6 Wochen.</p>
+      )}
+
+      {view === 'me' && item.last?.note && !item.note && (
+        <button class="note-line mt-8" onClick={openNote}><IconNote size={16} color="var(--text-2)" /><span><span class="muted">Notiz vom letzten Mal:</span> {item.last.note}</span></button>
+      )}
+      {item.note && (
+        <button class="note-line mt-8" onClick={openNote}><IconNote size={16} color="var(--red-text)" /><span><span class="muted">Deine Notiz:</span> {item.note}</span></button>
+      )}
+
+      {pMode && (
+        <div class="mt-12">
+          <Segmented label="Wessen Sätze" value={view} onChange={setView} options={[{ value: 'me', label: 'Du' }, { value: 'partner', label: workout.partnerName }]} />
+        </div>
+      )}
 
       {ex.assist && (
         <div class="chips mt-12" role="group" aria-label="Unterstützung mit Band">
-          {ASSIST.map((a) => <button key={a.value} class="chip small" aria-pressed={(item.assist || '') === a.value ? 'true' : 'false'} onClick={() => setAssist(i, a.value)}>{a.label}</button>)}
+          {ASSIST.map((a) => <button key={a.value} class="chip small" aria-pressed={assistValue === a.value ? 'true' : 'false'} onClick={() => setAssist(i, a.value, view)}>{a.label}</button>)}
         </div>
       )}
 
@@ -204,7 +239,7 @@ export function Workout() {
           <span class="center">{type === 'time' ? 'Sek.' : 'Wdh.'}</span><span class="center">Fertig</span>
         </div>
         <div class="stack" style={{ gap: '4px' }}>
-          {item.sets.map((s, j) => {
+          {rows.map((s, j) => {
             const no = s.warmup ? null : workSetNo(j);
             const lastSet = s.warmup ? null : lastWork[no - 1];
             const isCur = j === currentJ;
@@ -213,9 +248,9 @@ export function Workout() {
                 <span class="set-no" style={{ color: s.warmup ? 'var(--text-2)' : isCur ? 'var(--red-text)' : undefined }}>{s.warmup ? <span class="warm-tag">Aufw.</span> : no}</span>
                 <span class="set-last">{s.warmup ? `${s.pct || ''}${s.pct ? ' %' : ''}` : lastSet ? fmtSetShort(ex, lastSet) : '–'}</span>
                 {type !== 'time' ? (
-                  <NumInput decimal value={s.w} placeholder={type === 'bodyweight' ? '0' : '–'} label={`Gewicht ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}`} onCommit={(n) => updateSet(i, j, { w: n })} />
+                  <NumInput decimal value={s.w} placeholder={type === 'bodyweight' ? '0' : '–'} label={`Gewicht ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}${whoText}`} onCommit={(n) => updateSet(i, j, { w: n }, view)} />
                 ) : <span />}
-                <NumInput value={s.r} placeholder={String(s.warmup ? s.r || '' : item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}`} onCommit={(n) => updateSet(i, j, { r: n })} />
+                <NumInput value={s.r} placeholder={String(s.warmup ? s.r || '' : item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}${whoText}`} onCommit={(n) => updateSet(i, j, { r: n }, view)} />
                 <button class="set-check" aria-pressed={s.done ? 'true' : 'false'} aria-label={`${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`} ${s.done ? 'erledigt' : 'abhaken'}`} onClick={() => tryToggle(j)}>
                   {s.done ? <IconCheck size={20} color="#fff" /> : isCur ? <IconCheck size={20} color="var(--red-text)" /> : null}
                 </button>
@@ -224,9 +259,9 @@ export function Workout() {
           })}
         </div>
         <div class="row mt-8">
-          <button class="btn ghost grow" onClick={() => addSet(i)}><IconPlus size={18} /> Satz hinzufügen</button>
+          <button class="btn ghost grow" onClick={() => addSet(i, view)}><IconPlus size={18} /> Satz hinzufügen</button>
           <button class="btn ghost" style={{ width: '56px', padding: 0 }} aria-label="Letzten offenen Satz entfernen" onClick={() => {
-            for (let k = item.sets.length - 1; k >= 0; k--) if (!item.sets[k].done) { removeSet(i, k); break; }
+            for (let k = rows.length - 1; k >= 0; k--) if (!rows[k].done) { removeSet(i, k, view); break; }
           }}><IconMinus size={18} /></button>
         </div>
         {isOpenItem(item) && (
@@ -256,7 +291,8 @@ export function Workout() {
             const d = it.sets.filter((s) => s.done && !s.warmup).length;
             const total = it.sets.filter((s) => !s.warmup).length;
             return (
-              <li key={k} class="row">
+              <Fragment key={k}>
+              <li class="row">
                 <button class="list-item grow" style={{ minHeight: '56px', borderColor: k === i ? 'var(--red)' : undefined }} onClick={() => { if (it.skipped) resumeExercise(k); else setIdx(k); setOverview(false); }}>
                   <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
                     <span class="li-title" style={{ fontSize: '15px', color: it.skipped ? 'var(--text-2)' : undefined }}>{e.name}</span>
@@ -266,11 +302,26 @@ export function Workout() {
                 </button>
                 <button class="icon-btn" aria-label={`${e.name} entfernen`} onClick={() => removeExercise(k)}><IconTrash size={18} color="var(--text-2)" /></button>
               </li>
+              {k < workout.items.length - 1 && (
+                <li class="link-row">
+                  <button class={`link-btn ${it.link ? 'on' : ''}`} aria-pressed={it.link ? 'true' : 'false'} onClick={() => toggleLink(k)}>
+                    <IconLink size={16} color={it.link ? 'var(--red-text)' : 'var(--text-2)'} /> {it.link ? 'Supersatz · trennen' : 'Mit nächster als Supersatz'}
+                  </button>
+                </li>
+              )}
+              </Fragment>
             );
           })}
         </ul>
         <button class="btn ghost mt-12" onClick={() => { setOverview(false); setPicker(true); }}><IconPlus size={18} /> Übung hinzufügen</button>
         <button class="btn danger mt-12" onClick={() => { setOverview(false); setDiscardAsk(true); }}>Training verwerfen</button>
+      </Sheet>
+      <Sheet open={noteOpen} onClose={() => setNoteOpen(false)} title={`Notiz · ${ex.name}`}>
+        <textarea class="input note-input" rows={4} maxLength={300} value={noteText} aria-label="Notiz zur Übung"
+          placeholder="z. B. Schulter zwickt, nächstes Mal enger greifen" onInput={(e) => setNoteText(e.currentTarget.value)} />
+        <p class="small muted mt-4">Die Notiz wird mit dem Training gespeichert und erscheint beim nächsten Mal bei dieser Übung.</p>
+        <button class="btn mt-12" onClick={() => { setItemNote(i, noteText.trim()); setNoteOpen(false); }}>Speichern</button>
+        {item.note && <button class="btn ghost mt-8" onClick={() => { setItemNote(i, ''); setNoteOpen(false); }}>Notiz löschen</button>}
       </Sheet>
       <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={addExercise} />
       <Confirm open={finishAsk} onClose={() => setFinishAsk(false)} title="Training beenden?" confirm="Beenden"
@@ -289,10 +340,11 @@ function RestOverlay({ workout, restLeft, onHide }) {
   const total = Math.max(rest.total, restLeft);
   const r = 120; const c = 2 * Math.PI * r;
   const frac = Math.max(0, Math.min(1, restLeft / total));
-  const nextJ = item.sets.findIndex((s) => !s.done);
-  const nextItem = nextJ >= 0 ? item : workout.items[rest.i + 1];
+  const cur = workout.items[workout.idx];
+  const nextItem = cur && cur.sets.some((s) => !s.done) ? cur : workout.items[rest.i + 1];
+  const nextJ = nextItem ? nextItem.sets.findIndex((s) => !s.done) : -1;
   const nextEx = nextItem ? exById(nextItem.ex) : null;
-  const nextSetNo = nextJ >= 0 ? item.sets.slice(0, nextJ + 1).filter((s) => !s.warmup).length : 1;
+  const nextSetNo = nextJ >= 0 ? nextItem.sets.slice(0, nextJ + 1).filter((s) => !s.warmup).length : 1;
   const lastSame = item.last?.sets?.[item.sets.slice(0, rest.j + 1).filter((s) => !s.warmup).length - 1];
   const diff = lastSame && saved && exType(ex) !== 'time' && saved.w === lastSame.w ? saved.r - lastSame.r : null;
   return (

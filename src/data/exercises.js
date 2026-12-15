@@ -252,6 +252,30 @@ export const EXERCISES = [
     mistakes: ['Ellbogen wandern nach vorne.', 'Schwung holen.']
   },
   {
+    id: 'kh_french_press', name: 'French Press (Kurzhantel)', equipment: 'kurzhantel', group: 'arme', setup: 'liegend auf der Hantelbank, eine Hantel',
+    muscles: ['Trizeps'], settings: [],
+    steps: [
+      'Auf die Bank legen und eine Hantel mit beiden Händen am oberen Gewicht über der Brust halten, die Arme gestreckt.',
+      'Die Oberarme bleiben senkrecht und ruhig, nur die Ellbogen beugen.',
+      'Die Hantel langsam hinter den Kopf senken, bis die Unterarme etwa waagerecht sind.',
+      'Mit dem Trizeps wieder nach oben strecken.'
+    ],
+    mistakes: ['Die Oberarme kippen nach hinten mit, dann wird es zu Überzügen.', 'Die Ellbogen gehen weit auseinander.'],
+    safety: 'Die Hantel kommt nah an den Kopf: mit leichtem Gewicht starten und die Hände fest um das obere Gewicht legen.'
+  },
+  {
+    id: 'kh_ueberzuege', name: 'Überzüge (Kurzhantel)', equipment: 'kurzhantel', group: 'brust', setup: 'liegend auf der Hantelbank, eine Hantel',
+    muscles: ['Latissimus', 'Brust', 'Trizeps', 'Rumpf'], settings: [],
+    steps: [
+      'Der Länge nach auf die Bank legen, der Kopf liegt am Ende der Bank, die Füße stehen fest am Boden.',
+      'Eine Hantel mit beiden Händen am oberen Gewicht über der Brust halten, die Ellbogen leicht gebeugt.',
+      'Die Hantel im Bogen langsam hinter den Kopf führen, bis du eine Dehnung in Brust und Rücken spürst. Der Winkel im Ellbogen bleibt gleich.',
+      'Im gleichen Bogen wieder über die Brust ziehen.'
+    ],
+    mistakes: ['Die Ellbogen beugen und strecken sich mit, dann wird es zur French Press.', 'Hohlkreuz: der untere Rücken hebt von der Bank ab.'],
+    safety: 'Nur so weit nach hinten gehen, wie es in der Schulter angenehm bleibt. Die Hände fest um das obere Gewicht legen.'
+  },
+  {
     id: 'kh_trizeps_ueberkopf', name: 'Trizepsdrücken über Kopf', equipment: 'kurzhantel', group: 'arme', setup: 'sitzend, eine Hantel',
     muscles: ['Trizeps'], settings: [],
     steps: [

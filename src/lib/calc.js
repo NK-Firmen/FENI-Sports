@@ -128,7 +128,7 @@ export function lastPerformance(exId, sessions, beforeTs = Infinity) {
     const e = (s.exercises || []).find((x) => x.ex === exId);
     if (e) {
       const sets = workOf(e);
-      if (sets.length) return { at: s.startedAt, sets, assist: e.assist || '' };
+      if (sets.length) return { at: s.startedAt, sets, assist: e.assist || '', note: e.note || '' };
     }
   }
   return null;
@@ -249,10 +249,12 @@ export function countThisMonth(sessions, now = Date.now()) {
 // ---------- Anderer Sport & aktive Zeit ----------
 // Anderer Sport liegt bei den Trainings, ist aber mit kind: 'sport' markiert und zählt nur in die aktive Zeit
 export const isSport = (s) => !!s && s.kind === 'sport';
+// Partner-Modus: Training, das jemand für seinen Partner mit erfasst hat; zählt nicht für den, der es erfasst hat
+export const isHandover = (s) => !!s && s.kind === 'partner';
 export function splitSessions(list = []) {
-  const sessions = []; const sports = [];
-  for (const s of list) (isSport(s) ? sports : sessions).push(s);
-  return { sessions, sports };
+  const sessions = []; const sports = []; const handovers = [];
+  for (const s of list) (isSport(s) ? sports : isHandover(s) ? handovers : sessions).push(s);
+  return { sessions, sports, handovers };
 }
 export const MAX_WORKOUT_SEC = 2 * 3600; // ein Training zählt höchstens 2 Stunden, auch wenn es nicht beendet wurde
 export function activeSec(sessions = [], sports = [], from = 0, to = Infinity) {

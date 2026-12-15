@@ -253,3 +253,18 @@ textarea.input { padding: 12px 14px; min-height: 96px; resize: vertical; }
 .logo-row { display: flex; align-items: center; gap: 12px; }
 .chart-wrap { position: relative; }
 .chart-tip { position: absolute; top: 0; transform: translateX(-50%); background: #fff; color: #111214; border-radius: 8px; padding: 4px 8px; font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+
+/* Notizen und Supersätze im Training */
+.note-line { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: #fff; font-size: 14px; line-height: 1.4; }
+.note-line svg { flex: none; margin-top: 2px; }
+.note-input { min-height: 104px; resize: vertical; line-height: 1.4; padding-top: 12px; font-family: inherit; }
+.superset-note { gap: 6px; color: var(--red-text); font-weight: 600; }
+.link-row { display: flex; justify-content: center; margin: -2px 0; }
+.link-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px dashed var(--line-strong); background: none; color: var(--text-2); font-size: 13px; }
+.link-btn.on { border-style: solid; border-color: var(--red-tint-line); background: var(--red-tint); color: #fff; }
+.superset-tag { display: flex; align-items: center; gap: 4px; color: var(--red-text); font-weight: 600; margin-top: 2px; }
+.rpe-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.rpe-grid .chip { justify-content: center; min-height: 40px; }
+.rep-stepper { gap: 4px; flex: none; }
+.rep-value { min-width: 56px; height: 44px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--raised); color: #fff; font-size: 22px; }
+.rep-value.suggested { color: var(--text-2); border-style: dashed; }

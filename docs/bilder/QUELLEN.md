@@ -50,3 +50,4 @@ Die Bilder in der App stammen aus freien Quellen. Sie wurden verkleinert und als
 | vorgebeugtes_seitheben | `bilder/uebungen/vorgebeugtes_seitheben.webp` | cshep442 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de) | [wger.de](https://wger.de/de/exercise/487/view/) |
 | wadenheben_bp | `bilder/uebungen/wadenheben_bp.webp` | wger.de | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de) | [wger.de](https://wger.de/de/exercise/146/view/) |
 | wall_balls | `bilder/uebungen/wall_balls.webp` | philip | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de) | [wger.de](https://wger.de/de/exercise/1100/view/) |
+| kh_ueberzuege | `bilder/uebungen/kh_ueberzuege.webp` | wger.de (KI-Zeichnung) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de) | [wger.de](https://wger.de/de/exercise/161/view/) |

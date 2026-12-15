@@ -23,6 +23,8 @@ export const IconPlay = ({ size = 18, color = '#fff' }) => (
 export const IconInfo = (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></S>;
 export const IconUp = (p) => <S {...p}><path d="M12 19V5M5 12l7-7 7 7" /></S>;
 export const IconEdit = (p) => <S {...p}><path d="M4 20h4L19 9l-4-4L4 16z" /></S>;
+export const IconLink = (p) => <S {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></S>;
+export const IconNote = (p) => <S {...p}><path d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5" /></S>;
 export const IconTrash = (p) => <S {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></S>;
 export const IconFlame = (p) => <S {...p}><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 2 2 2 2s-.5-4 1-7z" /></S>;
 export const IconTimer = (p) => <S {...p}><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M10 2h4" /></S>;

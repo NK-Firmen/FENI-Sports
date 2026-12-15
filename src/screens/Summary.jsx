@@ -1,18 +1,21 @@
 import { useState } from 'preact/hooks';
-import { useAppState, navigate, goTab, saveSingleDay, toast } from '../state.js';
+import { useAppState, navigate, goTab, saveSingleDay, toast, updateLastSession, lastStationReps } from '../state.js';
+import { RepStepper } from '../components/RepStepper.jsx';
 import { Redirect, Sheet } from '../components/ui.jsx';
-import { IconClose, IconMedal, IconUp } from '../components/Icons.jsx';
+import { IconClose, IconMedal, IconUp, IconNote, IconUsers } from '../components/Icons.jsx';
 import { exById } from '../data/exercises.js';
 import { FOCUS_LABEL, routineItems, routineMinutes } from '../data/routines.js';
 import { fmtMinutes, fmtInt, fmtBest } from '../lib/calc.js';
 
 export function Summary() {
-  const { lastSummary, profile } = useAppState();
+  const { lastSummary, profile, sessions } = useAppState();
   const [saveOpen, setSaveOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const [name, setName] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteText, setNoteText] = useState('');
   if (!lastSummary) return <Redirect />;
-  const { session, next, free, dayItems } = lastSummary;
+  const { session, next, free, dayItems, partner } = lastSummary;
   const circuit = session.mode === 'zirkel';
   const focus = session.focus || 'ganzkoerper';
   const stretches = routineItems('stretch', focus, profile?.routines?.stretch?.[focus]);
@@ -44,6 +47,51 @@ export function Summary() {
         </div>
       )}
 
+      {circuit && !empty && (() => {
+        // Wiederholungen pro Station, verglichen mit dem letzten Zirkel; die allerletzte Station lässt sich hier nachtragen
+        const n = session.stations.length;
+        const lastIdx = (session.start + n - 1) % n;
+        const lastRound = session.circuit.rounds;
+        const needLast = session.roundsDone === lastRound && !(session.stations[lastIdx].reps?.[lastRound - 1] > 0);
+        const setLast = (v) => {
+          const stations = session.stations.map((st, k) => {
+            if (k !== lastIdx) return st;
+            const reps = [...(st.reps || [])]; while (reps.length < lastRound) reps.push(0); reps[lastRound - 1] = v;
+            return { ...st, reps };
+          });
+          updateLastSession({ stations });
+        };
+        const rows = session.stations.map((st) => {
+          const total = (st.reps || []).reduce((a, r) => a + (Number(r) || 0), 0);
+          const prev = lastStationReps(st.ex, sessions, session.id);
+          return { st, total, diff: total && prev ? total - prev.total : null };
+        });
+        const anyReps = rows.some((r) => r.total > 0);
+        return (
+          <>
+            {needLast && (
+              <section class="card tight row mt-12" aria-label="Letzte Station">
+                <div class="grow"><p class="small muted">Letzte Station</p><p style={{ fontWeight: 700 }}>{exById(session.stations[lastIdx].ex).name}</p></div>
+                <RepStepper value={null} suggestion={session.stations[lastIdx].reps?.[lastRound - 2] ?? 10} onChange={setLast} />
+              </section>
+            )}
+            {anyReps && (
+              <section class="card mt-12" aria-label="Wiederholungen pro Station">
+                <h2 class="h2" style={{ fontSize: '16px' }}>Wiederholungen</h2>
+                <ul class="divided mt-8">
+                  {rows.map(({ st, total, diff }) => (
+                    <li key={st.ex} class="between" style={{ fontSize: '15px' }}>
+                      <span>{exById(st.ex).name}</span>
+                      <span class="nowrap">{total ? <span class="num">{total}</span> : <span class="muted">–</span>}{diff ? <span class={`small ${diff > 0 ? 'red-text' : 'muted'}`} style={{ marginLeft: '6px', fontWeight: 600 }}>{diff > 0 ? `+${diff}` : diff}</span> : null}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        );
+      })()}
+
       {session.prs.map((pr) => {
         const ex = exById(pr.ex);
         return (
@@ -64,6 +112,33 @@ export function Summary() {
           <p><strong class="red-text">{exById(n.ex).name}:</strong> alle Sätze mit {n.max} Wdh. geschafft, {n.text}.</p>
         </section>
       ))}
+
+      {partner && (
+        <section class="card hint mt-8" aria-label="Training deines Partners">
+          <IconUsers size={22} color="var(--red-text)" />
+          <p>Das Training von <strong>{partner.name}</strong> ist mit gespeichert ({partner.setCount} {partner.setCount === 1 ? 'Satz' : 'Sätze'}). Es erscheint automatisch in seinem FENI.</p>
+        </section>
+      )}
+
+      {!empty && (
+        <section class="card mt-12" aria-label="Anstrengung">
+          <div class="between"><h2 class="h2" style={{ fontSize: '16px' }}>Wie anstrengend war's?</h2>{session.rpe ? <span class="num red-text" style={{ fontSize: '18px' }}>{session.rpe}/10</span> : null}</div>
+          <div class="rpe-grid mt-8" role="group" aria-label="Anstrengung von 1 bis 10">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <button key={n} class="chip small" aria-pressed={session.rpe === n ? 'true' : 'false'} onClick={() => updateLastSession({ rpe: n })}>{n}</button>
+            ))}
+          </div>
+          <div class="between small muted mt-4"><span>ganz leicht</span><span>am Limit</span></div>
+        </section>
+      )}
+
+      {!empty && (
+        session.note ? (
+          <button class="note-line mt-8" onClick={() => { setNoteText(session.note); setNoteOpen(true); }}><IconNote size={16} color="var(--red-text)" /><span><span class="muted">Notiz zum Training:</span> {session.note}</span></button>
+        ) : (
+          <button class="btn ghost mt-8" onClick={() => { setNoteText(''); setNoteOpen(true); }}><IconNote size={18} /> Notiz zum Training</button>
+        )
+      )}
 
       {canSave && (
         <button class="btn secondary mt-12" onClick={() => setSaveOpen(true)}>Als Einzeltag speichern</button>
@@ -94,6 +169,12 @@ export function Summary() {
           <input id="single-name" class="input" value={name} placeholder="z. B. Arme schnell" maxLength={40} onInput={(e) => setName(e.currentTarget.value)} />
         </div>
         <button class="btn mt-16" onClick={doSave}>Speichern</button>
+      </Sheet>
+
+      <Sheet open={noteOpen} onClose={() => setNoteOpen(false)} title="Notiz zum Training">
+        <textarea class="input note-input" rows={4} maxLength={300} value={noteText} aria-label="Notiz zum Training"
+          placeholder="z. B. Wenig geschlafen, trotzdem gut" onInput={(e) => setNoteText(e.currentTarget.value)} />
+        <button class="btn mt-12" onClick={() => { updateLastSession({ note: noteText.trim() }); setNoteOpen(false); }}>Speichern</button>
       </Sheet>
 
       <div class="actionbar">

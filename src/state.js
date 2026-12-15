@@ -163,7 +163,7 @@ function applyMine(result) {
   const local = [...state.sessions, ...state.sports];
   if (res.offline) {
     // Ohne Netz bleibt der Stand auf dem Handy; nur wenn noch gar nichts da ist, das Zwischengespeicherte nehmen
-    if (!meta && !local.length && res.items) return splitSessions(res.items.filter((s) => !s.deleted && s.startedAt >= since));
+    if (!meta && !local.length && res.items) { const { sessions, sports } = splitSessions(res.items.filter((s) => !s.deleted && s.startedAt >= since)); return { sessions, sports }; }
     return {};
   }
   let all;
@@ -175,7 +175,8 @@ function applyMine(result) {
     all = mergeChanges(local, res.items, since);
   }
   const sync = { uid, mark: res.full ? res.mark : laterMark(meta && meta.mark, res.mark), fullAt: res.full ? Date.now() : (meta && meta.fullAt) || 0 };
-  return { ...splitSessions(all), sync };
+  const { sessions, sports } = splitSessions(all);
+  return { sessions, sports, sync };
 }
 
 // Zugang und Daten gleichzeitig laden statt nacheinander
@@ -202,6 +203,8 @@ export async function enterApp() {
     if (access.status === 'setup') { setState({ boot: 'auth', authView: 'setup' }); return; }
     if (access.status === 'denied') { setState({ boot: 'auth', authView: 'denied' }); return; }
     setState({ profile, ...applyMine(mine), plans, members, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }] });
+    // Im Hintergrund: Bestenliste auffrischen, dabei vom Partner erfasste Trainings übernehmen
+    loadBoard({ members }).catch(() => {});
   } catch (err) {
     console.error(err);
     setState({ boot: 'auth', authView: 'error', error: store.errorText(err) });
@@ -219,6 +222,7 @@ async function refreshInBackground() {
       return;
     }
     setState({ access, profile, ...applyMine(mine), plans, members });
+    loadBoard({ members }).catch(() => {});
   } catch (err) {
     console.error(err); // ohne Netz bleibt der gespeicherte Stand stehen
   }
@@ -349,10 +353,23 @@ export function buildItem(target, sessions = state.sessions) {
   const sets = [];
   for (let i = 0; i < (target.sets || 3); i++) sets.push({ w: type === 'weight' ? prog.weight : (last?.sets?.[0]?.w || null), r: null, done: false });
   // Frühere Stufen (leicht, mittel, stark) zählen jetzt einfach als „Mit Band“
-  return { ex: target.ex, target: { sets: target.sets || 3, min: target.min || 8, max: target.max || 12, rest: target.rest || 90 }, sets, prog, last, assist: last?.assist ? 'band' : '' };
+  return { ex: target.ex, target: { sets: target.sets || 3, min: target.min || 8, max: target.max || 12, rest: target.rest || 90 }, sets, prog, last, assist: last?.assist ? 'band' : '', link: !!target.link, note: '' };
+}
+// Partner-Modus: Sätze für den Partner, mit seinen Gewichten vom letzten Mal (aus der Bestenliste, letzte 6 Wochen)
+export function partnerSessions(partnerUid) {
+  const items = state.boardCache?.people?.[partnerUid]?.items || [];
+  return splitSessions(items).sessions;
+}
+function buildPartnerPart(target, pSessions) {
+  const ex = exById(target.ex);
+  const last = lastPerformance(target.ex, pSessions);
+  const n = target.sets || 3;
+  const sets = [];
+  for (let k = 0; k < n; k++) sets.push({ w: last?.sets?.[Math.min(k, last.sets.length - 1)]?.w ?? null, r: null, done: false });
+  return { sets, last, assist: last?.assist ? 'band' : '', type: exType(ex) };
 }
 
-export function startWorkout({ plan, dayIndex, partner }) {
+export function startWorkout({ plan, dayIndex, partner, partnerMode = false }) {
   const day = plan.days[dayIndex];
   if (day.circuit) {
     // Zirkel: Stationen auf Zeit; eigene getauschte Stationen der Person; Gewichte vom letzten Zirkel
@@ -375,9 +392,14 @@ export function startWorkout({ plan, dayIndex, partner }) {
     const ws = warmupSets(ex, first.sets[0].w, exInc(ex, state.profile?.geraete));
     first.sets = [...ws.map((s) => ({ w: s.w, r: s.r, warmup: true, done: false, pct: s.pct })), ...first.sets];
   }
+  const pMode = !!(partnerMode && partner?.uid);
+  if (pMode) {
+    const pS = partnerSessions(partner.uid);
+    items.forEach((it, k) => { it.p = buildPartnerPart(day.items[k], pS); });
+  }
   const w = {
     id: uid(), planId: plan.id, planName: plan.name, dayId: day.id, dayName: day.name, focus: day.focus || (day.items.length ? guessFocus(day.items, exById) : 'ganzkoerper'),
-    startedAt: Date.now(), partnerUid: partner?.uid || '', partnerName: partner?.name || '', idx: 0, items, rest: null
+    startedAt: Date.now(), partnerUid: partner?.uid || '', partnerName: partner?.name || '', partnerMode: pMode, view: 'me', idx: 0, items, rest: null
   };
   setWorkout(w);
   return w;
@@ -411,14 +433,54 @@ export function skipExercise(i) {
   return target >= 0;
 }
 export function resumeExercise(i) { updateWorkout((w) => { w.items[i].skipped = false; w.idx = i; }); }
-export function updateSet(i, j, patch) { updateWorkout((w) => { Object.assign(w.items[i].sets[j], patch); }); }
-export function setAssist(i, value) { updateWorkout((w) => { w.items[i].assist = value; }); }
-export function toggleSet(i, j) {
+const setsOf = (item, who) => (who === 'partner' ? item.p.sets : item.sets);
+export function updateSet(i, j, patch, who = 'me') { updateWorkout((w) => { Object.assign(setsOf(w.items[i], who)[j], patch); }); }
+export function setAssist(i, value, who = 'me') { updateWorkout((w) => { if (who === 'partner') w.items[i].p.assist = value; else w.items[i].assist = value; }); }
+export function setView(view) { updateWorkout((w) => { w.view = view === 'partner' && w.partnerMode ? 'partner' : 'me'; }); }
+export function setItemNote(i, note) { updateWorkout((w) => { w.items[i].note = String(note || '').slice(0, 300); }); }
+
+// ---------- Supersätze: Übung i ist mit der folgenden verbunden (link), auch als Kette über mehrere ----------
+export function supersetOf(items, i) {
+  let a = i; while (a > 0 && items[a - 1].link) a--;
+  let b = i; while (b < items.length - 1 && items[b].link) b++;
+  const out = []; for (let k = a; k <= b; k++) out.push(k);
+  return out;
+}
+export function toggleLink(i) {
+  updateWorkout((w) => { if (i < w.items.length - 1) w.items[i].link = !w.items[i].link; });
+}
+// Nach einem Arbeitssatz im Supersatz: zur nächsten offenen Übung der Runde, am Ende der Runde Pause und zurück zum Anfang
+function supersetStep(w, i) {
+  const chain = supersetOf(w.items, i);
+  if (chain.length < 2) return { rest: true };
+  const pos = chain.indexOf(i);
+  const ahead = chain.slice(pos + 1).find((k) => isOpenItem(w.items[k]));
+  if (ahead !== undefined) { w.idx = ahead; return { rest: false }; }
+  const first = chain.find((k) => isOpenItem(w.items[k]));
+  if (first !== undefined) w.idx = first;
+  return { rest: true };
+}
+
+export function toggleSet(i, j, who = 'me') {
   updateWorkout((w) => {
     const item = w.items[i];
+    const ex = exById(item.ex);
+    if (who === 'partner') {
+      // Satz des Partners: keine eigene Pause; danach bist du wieder dran
+      const s = item.p.sets[j];
+      if (s.done) { s.done = false; return; }
+      if (!(s.r > 0)) s.r = item.target.max;
+      s.done = true;
+      for (let k = j + 1; k < item.p.sets.length; k++) {
+        const n = item.p.sets[k];
+        if (!n.done && (n.w === null || n.w === undefined || n.w === '')) n.w = s.w;
+      }
+      w.view = 'me';
+      if (item.link || (i > 0 && w.items[i - 1].link)) supersetStep(w, i);
+      return;
+    }
     const s = item.sets[j];
     if (s.done) { s.done = false; return; }
-    const ex = exById(item.ex);
     if (!(s.r > 0)) s.r = item.target.max;
     if (exType(ex) === 'weight' && !(s.w > 0)) s.w = item.prog?.weight || item.last?.sets?.[0]?.w || null;
     s.done = true;
@@ -428,25 +490,38 @@ export function toggleSet(i, j) {
       const n = item.sets[k];
       if (!n.done && !n.warmup && !s.warmup && (n.w === null || n.w === undefined || n.w === '')) n.w = s.w;
     }
-    if (!s.warmup) w.rest = { id: Date.now(), endsAt: Date.now() + item.target.rest * 1000, total: item.target.rest, i, j };
+    if (s.warmup) return;
+    if (w.partnerMode && item.p) {
+      // Partner-Modus: jetzt ist der Partner dran, die Pause läuft im Hintergrund
+      w.view = 'partner';
+      w.rest = { id: Date.now(), endsAt: Date.now() + item.target.rest * 1000, total: item.target.rest, i, j, hidden: true };
+      return;
+    }
+    const step = supersetStep(w, i);
+    const restItem = w.items[supersetOf(w.items, i).slice(-1)[0]] || item;
+    w.rest = step.rest ? { id: Date.now(), endsAt: Date.now() + restItem.target.rest * 1000, total: restItem.target.rest, i, j } : null;
   });
 }
-export function addSet(i) {
+export function addSet(i, who = 'me') {
   updateWorkout((w) => {
-    const sets = w.items[i].sets.filter((s) => !s.warmup);
+    const list = setsOf(w.items[i], who);
+    const sets = list.filter((s) => !s.warmup);
     const lastSet = sets[sets.length - 1];
-    w.items[i].sets.push({ w: lastSet ? lastSet.w : null, r: null, done: false });
+    list.push({ w: lastSet ? lastSet.w : null, r: null, done: false });
   });
 }
-export function removeSet(i, j) { updateWorkout((w) => { w.items[i].sets.splice(j, 1); }); }
+export function removeSet(i, j, who = 'me') { updateWorkout((w) => { setsOf(w.items[i], who).splice(j, 1); }); }
 export function addExercise(exId) {
   updateWorkout((w) => {
-    w.items.push(buildItem({ ex: exId, sets: 3, min: 8, max: 12, rest: 90 }));
+    const item = buildItem({ ex: exId, sets: 3, min: 8, max: 12, rest: 90 });
+    if (w.partnerMode) item.p = buildPartnerPart({ ex: exId, sets: 3 }, partnerSessions(w.partnerUid));
+    w.items.push(item);
     w.idx = w.items.length - 1;
   });
 }
 export function removeExercise(i) {
   updateWorkout((w) => {
+    if (i > 0 && !w.items[i].link) w.items[i - 1].link = false;
     w.items.splice(i, 1);
     w.idx = Math.max(0, Math.min(w.idx, w.items.length - 1));
   });
@@ -462,8 +537,9 @@ export async function finishWorkout() {
   const w = state.workout;
   if (!w) return null;
   const endedAt = Date.now();
+  const doneSets = (list) => list.filter((s) => s.done && s.r > 0).map((s) => ({ w: Number(s.w) || 0, r: Number(s.r), ...(s.warmup ? { warmup: true } : {}) }));
   const exercises = w.items
-    .map((it) => ({ ex: it.ex, assist: it.assist || '', sets: it.sets.filter((s) => s.done && s.r > 0).map((s) => ({ w: Number(s.w) || 0, r: Number(s.r), ...(s.warmup ? { warmup: true } : {}) })) }))
+    .map((it) => ({ ex: it.ex, assist: it.assist || '', sets: doneSets(it.sets), ...(it.note ? { note: it.note } : {}) }))
     .filter((e) => e.sets.length);
   const prevBests = { ...computeBests(state.sessions), ...(state.profile?.bests || {}) };
   const prs = findRecords(exercises, prevBests);
@@ -494,11 +570,70 @@ export async function finishWorkout() {
     setState({ sessions, profile: { ...state.profile, bests, lastSessionAt: w.startedAt }, board: null });
     state.store.saveProfile({ bests, lastSessionAt: w.startedAt });
   }
+  // Partner-Modus: sein Training geht als Übergabe in deine Liste und landet automatisch bei ihm
+  let partner = null;
+  if (w.partnerMode && w.partnerUid) {
+    const pExercises = w.items
+      .map((it) => ({ ex: it.ex, assist: it.p?.assist || '', sets: it.p ? doneSets(it.p.sets) : [] }))
+      .filter((e) => e.sets.length);
+    if (pExercises.length) {
+      const me = state.user?.uid;
+      const handover = {
+        id: `${w.id}-partner`, kind: 'partner', forUid: w.partnerUid, forName: w.partnerName,
+        fromUid: me, fromName: firstNameOf(state.profile?.name || ''),
+        planId: w.planId, planName: w.planName, dayId: w.dayId, dayName: w.dayName, focus: w.focus,
+        startedAt: w.startedAt, endedAt, durationSec: session.durationSec, exercises: pExercises,
+        volume: sessionVolume(pExercises), setCount: sessionSetCount(pExercises)
+      };
+      await state.store.saveSession(handover);
+      partner = { name: w.partnerName, setCount: handover.setCount };
+    }
+  }
   // Für „Als Einzeltag speichern“ nach einem freien Training
-  const dayItems = w.items.map((it) => ({ ex: it.ex, sets: Math.max(1, it.sets.filter((s) => !s.warmup).length), min: it.target.min, max: it.target.max, rest: it.target.rest }));
+  const dayItems = w.items.map((it) => ({ ex: it.ex, sets: Math.max(1, it.sets.filter((s) => !s.warmup).length), min: it.target.min, max: it.target.max, rest: it.target.rest, ...(it.link ? { link: true } : {}) }));
   setWorkout(null);
-  setState({ lastSummary: { session, next, free: w.planId === FREE_PLAN.id, dayItems } });
+  setState({ lastSummary: { session, next, free: w.planId === FREE_PLAN.id, dayItems, partner } });
   return session;
+}
+const firstNameOf = (name) => String(name || '').trim().split(/\s+/)[0] || '';
+
+// Notiz und Anstrengung nach dem Training nachtragen (die Zusammenfassung zeigt das gerade gespeicherte Training)
+export async function updateLastSession(patch) {
+  const sum = state.lastSummary;
+  if (!sum?.session) return;
+  const session = { ...sum.session, ...patch };
+  const exists = state.sessions.some((x) => x.id === session.id);
+  setState({ lastSummary: { ...sum, session }, sessions: exists ? state.sessions.map((x) => (x.id === session.id ? session : x)) : state.sessions });
+  if (exists) await state.store.saveSession(session);
+}
+
+// Vom Partner erfasste Trainings übernehmen (sie kommen mit der Bestenliste, dort stehen die Trainings aller)
+async function importHandovers(people) {
+  const me = state.user?.uid;
+  if (!me) return;
+  const incoming = [];
+  for (const p of Object.values(people || {})) for (const h of p.items || []) if (h.kind === 'partner' && h.forUid === me) incoming.push(h);
+  for (const h of incoming.sort((a, b) => a.startedAt - b.startedAt)) {
+    const id = `in-${h.id}`;
+    if (state.sessions.some((x) => x.id === id)) continue;
+    const exercises = (h.exercises || []).filter((e) => e.sets?.length);
+    if (!exercises.length) continue;
+    const prevBests = { ...computeBests(state.sessions), ...(state.profile?.bests || {}) };
+    const session = {
+      id, planId: h.planId, planName: h.planName, dayId: h.dayId, dayName: h.dayName, focus: h.focus,
+      startedAt: h.startedAt, endedAt: h.endedAt, durationSec: h.durationSec,
+      partnerUid: h.fromUid, partnerName: h.fromName, exercises,
+      volume: sessionVolume(exercises), setCount: sessionSetCount(exercises), prs: findRecords(exercises, prevBests), importedFrom: h.fromUid
+    };
+    savedHere.add(id);
+    await state.store.saveSession(session);
+    const bests = mergeBests(state.profile?.bests || {}, exercises, h.startedAt);
+    const lastSessionAt = Math.max(state.profile?.lastSessionAt || 0, h.startedAt);
+    const sessions = [session, ...state.sessions].sort((a, b) => b.startedAt - a.startedAt);
+    setState({ sessions, profile: { ...state.profile, bests, lastSessionAt } });
+    state.store.saveProfile({ bests, lastSessionAt });
+    toast(`${h.fromName || 'Dein Partner'} hat dein Training eingetragen: ${h.dayName}`);
+  }
 }
 
 export async function saveSingleDay(name, items) {
@@ -547,6 +682,19 @@ function nextPhase(w, run) {
   if (run.phase === 'pause') return { ...run, phase: 'work', k: 0, round: run.round + 1, dur: c.work };
   return run;
 }
+// Wiederholungen einer Station (Index in w.stations) in einer Runde (ab 1)
+export function setStationReps(st, round, reps) {
+  updateWorkout((w) => { const x = w.stations[st]; if (!x) return; x.reps = Array.isArray(x.reps) ? x.reps : []; while (x.reps.length < round) x.reps.push(null); x.reps[round - 1] = reps; });
+}
+// Letzte Wiederholungen einer Übung in einem früheren Zirkel: pro Runde und gesamt
+export function lastStationReps(exId, sessions = state.sessions, exceptId = null) {
+  for (const s of sessions) {
+    if (s.mode !== 'zirkel' || s.id === exceptId) continue;
+    const st = (s.stations || []).find((x) => x.ex === exId && Array.isArray(x.reps) && x.reps.some((r) => r > 0));
+    if (st) return { perRound: st.reps, total: st.reps.reduce((a, r) => a + (Number(r) || 0), 0), at: s.startedAt };
+  }
+  return null;
+}
 export function circuitStart() {
   updateWorkout((w) => { w.run = { phase: 'work', round: 1, k: 0, endsAt: Date.now() + w.circuit.work * 1000 }; });
 }
@@ -592,7 +740,8 @@ export async function finishCircuit() {
     id: w.id, mode: 'zirkel', planId: w.planId, planName: w.planName, dayId: w.dayId, dayName: w.dayName, focus: w.focus,
     startedAt: w.startedAt, endedAt, durationSec: Math.round((endedAt - w.startedAt) / 1000),
     partnerUid: w.partnerUid, partnerName: w.partnerName,
-    circuit: w.circuit, start: w.start, stations: w.stations.map((s) => ({ ex: s.ex, w: Number(s.w) || 0 })),
+    circuit: w.circuit, start: w.start,
+    stations: w.stations.map((s) => ({ ex: s.ex, w: Number(s.w) || 0, ...(Array.isArray(s.reps) && s.reps.some((r) => r > 0) ? { reps: s.reps.map((r) => Number(r) || 0) } : {}) })),
     stationsDone, roundsDone: Math.floor(stationsDone / n), exercises: [], volume: 0, setCount: 0, prs: []
   };
   if (stationsDone > 0) {
@@ -662,15 +811,15 @@ export function cachedBoard() {
   return state.boardCache && state.user && state.boardCache.uid === state.user.uid ? buildBoard(state.members, state.boardCache, { at: 0 }) : null;
 }
 let boardSync = null;
-export function loadBoard() {
-  if (!boardSync) boardSync = syncBoard().finally(() => { boardSync = null; });
+export function loadBoard(opts = {}) {
+  if (!boardSync) boardSync = syncBoard(opts).finally(() => { boardSync = null; });
   return boardSync;
 }
-async function syncBoard() {
+async function syncBoard({ members: known } = {}) {
   const { store } = state;
   const me = state.user && state.user.uid;
   const since = Date.now() - BOARD_DAYS * DAY;
-  const members = await store.listMembers().catch(() => state.members);
+  const members = known || await store.listMembers().catch(() => state.members);
   const cache = state.boardCache && state.boardCache.uid === me ? state.boardCache : { v: 1, uid: me, fullAt: 0, syncedAt: 0, people: {} };
   const full = Date.now() - (cache.fullAt || 0) > FULL_SYNC_EVERY;
   const others = members.filter((m) => m.uid !== me);
@@ -696,5 +845,6 @@ async function syncBoard() {
   writeBoardCache(next);
   const board = buildBoard(members, next, { offline, at: offline ? next.syncedAt : Date.now() });
   setState({ board, members, boardCache: next });
+  importHandovers(people).catch((err) => console.error(err));
   return board;
 }

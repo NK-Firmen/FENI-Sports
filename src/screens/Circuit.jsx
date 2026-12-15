@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   useAppState, navigate, goTab, discardWorkout, setCircuit, setStationWeight, circuitStart, circuitTick,
-  circuitPause, circuitResume, circuitSkip, finishCircuit, circuitStationsDone, swapStation, resetStations, toast
+  circuitPause, circuitResume, circuitSkip, finishCircuit, circuitStationsDone, swapStation, resetStations, toast, setStationReps, lastStationReps
 } from '../state.js';
 import { Confirm, Sheet } from '../components/ui.jsx';
+import { RepStepper } from '../components/RepStepper.jsx';
 import { IconBack, IconInfo, IconMinus, IconPlus, IconPlay, IconSkip } from '../components/Icons.jsx';
 import { exById, exType, EQUIPMENT } from '../data/exercises.js';
 import { circuitSeconds, CIRCUIT_OPTIONS } from '../data/plans.js';
@@ -46,7 +47,7 @@ function WeightInput({ value, onCommit, label }) {
 }
 
 export function Circuit() {
-  const { workout: w, profile } = useAppState();
+  const { workout: w, profile, sessions } = useAppState();
   const [, tick] = useState(0);
   const [stop, setStop] = useState(false);
   const [discard, setDiscard] = useState(false);
@@ -227,6 +228,26 @@ export function Circuit() {
         )}
         {after && <p class="small muted mt-8">Danach: {after.name}</p>}
       </section>
+
+      {(phase === 'switch' || phase === 'pause') && (() => {
+        // Gerade geschaffte Station: Wiederholungen festhalten (Vorschlag aus der Runde davor oder dem letzten Zirkel)
+        const sIdx = order[run.k];
+        const sx = w.stations[sIdx];
+        const roundDone = run.round;
+        const val = sx.reps?.[roundDone - 1];
+        const before = sx.reps?.[roundDone - 2];
+        const prev = lastStationReps(sx.ex, sessions);
+        const suggestion = before ?? prev?.perRound?.[roundDone - 1] ?? prev?.perRound?.[0] ?? null;
+        return (
+          <section class="card tight row mt-12" aria-label="Wiederholungen der letzten Station">
+            <div class="grow">
+              <p class="small muted">Gerade geschafft</p>
+              <p style={{ fontWeight: 700 }}>{exById(sx.ex).name}</p>
+            </div>
+            <RepStepper value={val} suggestion={suggestion ?? 10} onChange={(v) => setStationReps(sIdx, roundDone, v)} />
+          </section>
+        );
+      })()}
 
       <div class="row mt-12">
         <button class="btn secondary" onClick={() => (run.paused ? circuitResume() : circuitPause())}>{run.paused ? 'Weiter' : 'Anhalten'}</button>

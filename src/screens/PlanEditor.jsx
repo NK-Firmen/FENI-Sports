@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { useAppState, back, replace, findPlan, savePlan, toast } from '../state.js';
 import { TopBar, Sheet, Switch, Segmented, Confirm } from '../components/ui.jsx';
 import { ExercisePicker } from '../components/ExercisePicker.jsx';
-import { IconPlus, IconMinus, IconTrash, IconDown, IconNext, IconArrowUpDown } from '../components/Icons.jsx';
+import { IconPlus, IconMinus, IconTrash, IconDown, IconNext, IconArrowUpDown, IconLink } from '../components/Icons.jsx';
 import { BUILTIN_PLANS, hasCircuit } from '../data/plans.js';
 import { exById } from '../data/exercises.js';
 import { uid, fmtClock } from '../lib/calc.js';
@@ -85,7 +85,7 @@ export function PlanEditor(params) {
                   {day.items.map((it, i) => (
                     <li key={i}>
                       <button class="row grow" style={{ border: 0, background: 'transparent', color: '#fff', minHeight: '48px', padding: 0, textAlign: 'left' }} onClick={() => setEdit({ d: k, i })}>
-                        <span class="grow" style={{ fontSize: '15px' }}>{exById(it.ex).name}</span>
+                        <span class="grow" style={{ fontSize: '15px' }}>{exById(it.ex).name}{it.link && i < day.items.length - 1 && <span class="small superset-tag"><IconLink size={14} color="var(--red-text)" /> Supersatz mit nächster</span>}</span>
                         <span class="small muted nowrap">{it.sets} × {it.min}–{it.max} · {fmtClock(it.rest)}</span>
                       </button>
                     </li>
@@ -138,7 +138,7 @@ function SingleDay({ day, onAdd, onEdit }) {
         {day.items.map((it, i) => (
           <li key={i}>
             <button class="row grow" style={{ border: 0, background: 'transparent', color: '#fff', minHeight: '48px', padding: 0, textAlign: 'left' }} onClick={() => onEdit(i)}>
-              <span class="grow" style={{ fontSize: '15px' }}>{exById(it.ex).name}</span>
+              <span class="grow" style={{ fontSize: '15px' }}>{exById(it.ex).name}{it.link && i < day.items.length - 1 && <span class="small superset-tag"><IconLink size={14} color="var(--red-text)" /> Supersatz mit nächster</span>}</span>
               <span class="small muted nowrap">{it.sets} × {it.min}–{it.max} · {fmtClock(it.rest)}</span>
             </button>
           </li>
@@ -172,6 +172,15 @@ function ItemSheet({ item, onChange, onClose, onMove, onRemove, index, count }) 
       <div class="chips mt-8">
         {[45, 60, 90, 120, 150, 180].map((s) => <button key={s} class="chip small" aria-pressed={item.rest === s ? 'true' : 'false'} onClick={() => onChange({ rest: s })}>{fmtClock(s)}</button>)}
       </div>
+      {index < count - 1 && (
+        <div class="row mt-16">
+          <div class="grow">
+            <p style={{ fontWeight: 700 }}>Supersatz mit der nächsten Übung</p>
+            <p class="small muted">Beide im Wechsel, Pause erst nach der zweiten</p>
+          </div>
+          <Switch label="Supersatz mit der nächsten Übung" checked={!!item.link} onChange={(v) => onChange({ link: v })} />
+        </div>
+      )}
       <div class="row mt-16">
         <button class="btn secondary" disabled={index === 0} onClick={() => onMove(-1)}><IconArrowUpDown size={18} /> Nach oben</button>
         <button class="btn secondary" disabled={index === count - 1} onClick={() => onMove(1)}>Nach unten</button>

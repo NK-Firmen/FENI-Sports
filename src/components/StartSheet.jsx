@@ -1,7 +1,7 @@
 // Training starten: ein Tag aus dem Plan, ein Einzeltag oder ein freies Training
 import { useEffect, useState } from 'preact/hooks';
 import { useAppState, navigate, startWorkout, singleDays, FREE_PLAN } from '../state.js';
-import { Sheet } from './ui.jsx';
+import { Sheet, Switch } from './ui.jsx';
 import { IconFlame } from './Icons.jsx';
 import { estimateDayMinutes } from '../data/plans.js';
 import { firstName } from '../lib/calc.js';
@@ -29,6 +29,7 @@ export function StartSheet({ open, onClose, info, preset }) {
   const lastPartnerUid = sessions.find((s) => s.partnerUid)?.partnerUid || '';
   const initial = () => preset || (info ? { kind: 'plan', idx: info.nextIdx } : singles.length ? { kind: 'single', id: singles[0].id } : { kind: 'free' });
   const [partner, setPartner] = useState(lastPartnerUid);
+  const [pMode, setPMode] = useState(() => { try { return localStorage.getItem('feni.partnermode') === '1'; } catch { return false; } });
   const [sel, setSel] = useState(initial);
   useEffect(() => { if (open) setSel(initial()); }, [open]);
 
@@ -36,11 +37,14 @@ export function StartSheet({ open, onClose, info, preset }) {
     const p = others.find((m) => m.uid === partner);
     const single = sel.kind === 'single' ? singles.find((x) => x.id === sel.id) : null;
     const plan = sel.kind === 'plan' ? info.plan : single || FREE_PLAN;
-    startWorkout({ plan, dayIndex: sel.kind === 'plan' ? sel.idx : 0, partner: p ? { uid: p.uid, name: firstName(p.name) } : null });
+    startWorkout({ plan, dayIndex: sel.kind === 'plan' ? sel.idx : 0, partner: p ? { uid: p.uid, name: firstName(p.name) } : null, partnerMode: !!p && pMode && !isCircuitSel });
     onClose();
     navigate(withWarmup ? 'warmup' : 'workout');
   };
   const isSel = (kind, key) => sel.kind === kind && (kind === 'free' || (kind === 'plan' ? sel.idx === key : sel.id === key));
+  const isCircuitSel = sel.kind === 'plan' && !!info?.plan?.days?.[sel.idx]?.circuit;
+  const partnerName = firstName(others.find((m) => m.uid === partner)?.name || '');
+  const changeMode = (v) => { setPMode(v); try { localStorage.setItem('feni.partnermode', v ? '1' : '0'); } catch { /* egal */ } };
 
   return (
     <Sheet open={open} onClose={onClose} title="Training starten">
@@ -49,6 +53,15 @@ export function StartSheet({ open, onClose, info, preset }) {
         <button class="chip" aria-pressed={!partner ? 'true' : 'false'} onClick={() => setPartner('')}>Allein</button>
         {others.map((m) => <button key={m.uid} class="chip" aria-pressed={partner === m.uid ? 'true' : 'false'} onClick={() => setPartner(m.uid)}>{firstName(m.name)}</button>)}
       </div>
+      {partner && !isCircuitSel && (
+        <section class="card tight row mt-12" aria-label="Partner-Modus">
+          <div class="grow">
+            <p style={{ fontWeight: 700 }}>Sätze von {partnerName} mit erfassen</p>
+            <p class="small muted">Sein Training landet danach automatisch in seinem FENI.</p>
+          </div>
+          <Switch label={`Sätze von ${partnerName} mit erfassen`} checked={pMode} onChange={changeMode} />
+        </section>
+      )}
 
       {info && (
         <>
