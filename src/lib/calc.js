@@ -152,6 +152,19 @@ export function progression(ex, item, last, inc) {
   return { weight: top, increase: false, top };
 }
 
+// Vorbelegung der Wiederholungen (bei Halteübungen Sekunden): wie im letzten Training, Satz für Satz.
+// Ohne letztes Training oder nach einer Gewichtssteigerung 8 Wiederholungen; Halteübungen dann die untere Zielzeit.
+export const DEFAULT_REPS = 8;
+export function presetReps(type, target, last, { increase = false, perSide = false } = {}, k = 0) {
+  const prev = last?.sets?.length ? last.sets[Math.min(k, last.sets.length - 1)] : null;
+  const use = !increase && !!prev && prev.r > 0;
+  const r = use ? Number(prev.r) : type === 'time' ? (target?.min || 30) : DEFAULT_REPS;
+  if (!perSide) return { r };
+  const rL = use && prev.rL > 0 ? Number(prev.rL) : r;
+  const rR = use && prev.rR > 0 ? Number(prev.rR) : r;
+  return { r: Math.min(rL, rR), rL, rR };
+}
+
 export function roundTo(w, inc) {
   if (!inc) return w;
   return +(Math.round(w / inc) * inc).toFixed(2);

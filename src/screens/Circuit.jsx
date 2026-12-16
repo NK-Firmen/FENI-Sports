@@ -7,9 +7,10 @@ import {
 import { Confirm, Sheet } from '../components/ui.jsx';
 import { RepStepper } from '../components/RepStepper.jsx';
 import { IconBack, IconInfo, IconMinus, IconPlus, IconPlay, IconSkip } from '../components/Icons.jsx';
-import { exById, exType, EQUIPMENT } from '../data/exercises.js';
+import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
 import { circuitSeconds, CIRCUIT_OPTIONS, HOME_CIRCUIT_OPTIONS } from '../data/plans.js';
-import { fmtClock, fmtNum, parseNum } from '../lib/calc.js';
+import { fmtClock, fmtNum } from '../lib/calc.js';
+import { ValueStepper } from '../components/ValueStepper.jsx';
 import { beep, unlockAudio } from '../lib/sound.js';
 import { keepAwake } from '../lib/wakelock.js';
 
@@ -36,13 +37,19 @@ function Stepper({ label, value, onChange, min, max, step, fmt }) {
   );
 }
 
-function WeightInput({ value, onCommit, label }) {
-  const [text, setText] = useState(value ? String(value).replace('.', ',') : '');
-  useEffect(() => { setText(value ? String(value).replace('.', ',') : ''); }, [value]);
+// Gewicht einer Station: Minus und Plus im Schritt des Geräts, Zahl antippen zum Eintippen
+function WeightSheet({ i, w, profile, onClose }) {
+  const ex = exById(w.stations[i].ex);
+  const step = exInc(ex, profile?.geraete) || 1;
   return (
-    <input class="set-input" style={{ width: '64px', flex: 'none' }} type="text" inputMode="decimal" enterKeyHint="done" aria-label={label}
-      value={text} placeholder="–" onFocus={(e) => e.currentTarget.select()} onInput={(e) => setText(e.currentTarget.value)}
-      onBlur={() => { const n = parseNum(text); onCommit(n && n > 0 ? n : null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    <Sheet open onClose={onClose} title={ex.name}>
+      <p class="label">Gewicht ({weightUnit(ex)})</p>
+      <div class="stepper-row mt-8" style={{ gridTemplateColumns: '52px minmax(0, 1fr) 52px' }}>
+        <ValueStepper value={w.stations[i].w} step={step} min={0} max={500} decimal unit="kg" start={ex.equipment === 'langhantel' ? 20 : step}
+          label={`Gewicht ${ex.name}`} onChange={(v) => setStationWeight(i, v && v > 0 ? v : null)} />
+      </div>
+      <button class="btn mt-16" onClick={onClose}>Fertig</button>
+    </Sheet>
   );
 }
 
@@ -125,7 +132,7 @@ export function Circuit() {
                     <button class="text-btn" style={{ minHeight: '28px', fontSize: '13px', padding: 0 }} aria-label={`${ex.name} tauschen`} onClick={() => setSwapOf(i)}>Tauschen</button>
                   </span>
                 </span>
-                {weighted && <><WeightInput value={st.w} label={`Gewicht ${ex.name}`} onCommit={(v) => setStationWeight(i, v)} /><span class="small muted" style={{ width: '40px', flex: 'none', lineHeight: 1.15 }}>{weightUnit(ex)}</span></>}
+                {weighted && <><button class="set-val station-w" aria-label={`Gewicht ${ex.name}: ${st.w ? `${fmtNum(st.w, 2)} kg` : 'noch keins'}`} onClick={() => setWeightOf(i)}>{st.w ? fmtNum(st.w, 2) : '–'}</button><span class="small muted" style={{ width: '40px', flex: 'none', lineHeight: 1.15 }}>{weightUnit(ex)}</span></>}
                 <button class="icon-btn plain" style={{ flex: 'none' }} aria-label={`Anleitung zu ${ex.name}`} onClick={() => navigate('exercise', { id: ex.id })}><IconInfo size={20} color="var(--text-2)" /></button>
               </li>
             );
@@ -170,6 +177,7 @@ export function Circuit() {
         })()}
 
         <div class="actionbar"><button class="btn" onClick={() => { unlockAudio(); keepAwake(true); circuitStart(); if (sound) beep(1); }}><IconPlay /> Zirkel starten</button></div>
+        {weightOf !== null && <WeightSheet i={weightOf} w={w} profile={profile} onClose={() => setWeightOf(null)} />}
         <Confirm open={discard} onClose={() => setDiscard(false)} title="Zirkel abbrechen?" confirm="Abbrechen" text="Der Zirkel wird nicht gespeichert." onConfirm={discardWorkout} />
       </main>
     );
@@ -259,15 +267,7 @@ export function Circuit() {
 
       <div class="actionbar"><button class="btn secondary" onClick={() => setStop(true)}>Zirkel beenden</button></div>
 
-      {weightOf !== null && (
-        <Sheet open onClose={() => setWeightOf(null)} title={exById(w.stations[weightOf].ex).name}>
-          <div class="row">
-            <span class="grow label">Gewicht ({weightUnit(exById(w.stations[weightOf].ex))})</span>
-            <WeightInput value={w.stations[weightOf].w} label="Gewicht" onCommit={(v) => setStationWeight(weightOf, v)} />
-          </div>
-          <button class="btn mt-16" onClick={() => setWeightOf(null)}>Fertig</button>
-        </Sheet>
-      )}
+      {weightOf !== null && <WeightSheet i={weightOf} w={w} profile={profile} onClose={() => setWeightOf(null)} />}
       <Confirm open={stop} onClose={() => setStop(false)} title="Zirkel beenden?" confirm="Beenden"
         text={done ? `Gespeichert werden die ${done} geschafften Stationen.` : 'Noch ist keine Station geschafft, deshalb wird nichts gespeichert.'} onConfirm={finish} />
     </main>

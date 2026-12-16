@@ -11,7 +11,7 @@ import { strengthReport } from './lib/kraft.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
   mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart, lastStationWeight,
-  withHandovers, handoverAsSession, handoverCovered, handoverHasContent, MAX_WORKOUT_SEC
+  withHandovers, handoverAsSession, handoverCovered, handoverHasContent, MAX_WORKOUT_SEC, presetReps
 } from './lib/calc.js';
 
 const TABS = ['home', 'plans', 'progress', 'leaderboard'];
@@ -368,10 +368,14 @@ export function buildItem(target, sessions = state.sessions) {
   const last = lastPerformance(target.ex, sessions);
   const prog = progression(ex, target, last, inc);
   const type = exType(ex);
+  const tg = { sets: target.sets || 3, min: target.min || 8, max: target.max || 12, rest: target.rest || 90 };
   const sets = [];
-  for (let i = 0; i < (target.sets || 3); i++) sets.push({ w: type === 'weight' ? prog.weight : (last?.sets?.[0]?.w || null), r: null, done: false });
+  // Wiederholungen wie im letzten Training, sonst (und nach einer Gewichtssteigerung) 8
+  for (let i = 0; i < tg.sets; i++) {
+    sets.push({ w: type === 'weight' ? prog.weight : (last?.sets?.[0]?.w || null), ...presetReps(type, tg, last, { increase: !!prog.increase, perSide: !!ex.perSide }, i), done: false });
+  }
   // Frühere Stufen (leicht, mittel, stark) zählen jetzt einfach als „Mit Band“
-  return { ex: target.ex, target: { sets: target.sets || 3, min: target.min || 8, max: target.max || 12, rest: target.rest || 90 }, sets, prog, last, assist: last?.assist ? 'band' : '', link: !!target.link, note: '' };
+  return { ex: target.ex, target: tg, sets, prog, last, assist: last?.assist ? 'band' : '', link: !!target.link, note: '' };
 }
 // Partner-Modus: Sätze für den Partner, mit seinen Gewichten vom letzten Mal (aus der Bestenliste, letzte 6 Wochen)
 export function partnerSessions(partnerUid) {
@@ -382,9 +386,12 @@ function buildPartnerPart(target, pSessions) {
   const ex = exById(target.ex);
   const last = lastPerformance(target.ex, pSessions);
   const n = target.sets || 3;
+  const type = exType(ex);
   const sets = [];
-  for (let k = 0; k < n; k++) sets.push({ w: last?.sets?.[Math.min(k, last.sets.length - 1)]?.w ?? null, r: null, done: false });
-  return { sets, last, assist: last?.assist ? 'band' : '', type: exType(ex) };
+  for (let k = 0; k < n; k++) {
+    sets.push({ w: last?.sets?.[Math.min(k, last.sets.length - 1)]?.w ?? null, ...presetReps(type, { min: target.min || 8 }, last, { perSide: !!ex.perSide }, k), done: false });
+  }
+  return { sets, last, assist: last?.assist ? 'band' : '', type };
 }
 
 export function startWorkout({ plan, dayIndex, partner, partnerMode = false, ausgleich = false }) {
@@ -464,6 +471,7 @@ export function updateSet(i, j, patch, who = 'me') {
     if ('rL' in patch || 'rR' in patch) s.r = sidesR(s);
   });
 }
+const workIndex = (sets, j) => sets.slice(0, j).filter((x) => !x.warmup).length;
 // Einseitige Übungen: Wiederholungen je Seite; als „Wiederholungen“ zählt die schwächere Seite
 const sidesR = (s) => (s.rL > 0 && s.rR > 0 ? Math.min(s.rL, s.rR) : s.rL > 0 ? s.rL : s.rR > 0 ? s.rR : null);
 function fillSides(s, max) {
@@ -506,8 +514,9 @@ export function toggleSet(i, j, who = 'me') {
       // Satz des Partners: keine eigene Pause; danach bist du wieder dran
       const s = item.p.sets[j];
       if (s.done) { s.done = false; return; }
-      if (ex.perSide && !s.warmup) fillSides(s, item.target.max);
-      if (!(s.r > 0)) s.r = item.target.max;
+      const pre = presetReps(exType(ex), item.target, item.p.last, { perSide: !!ex.perSide }, workIndex(item.p.sets, j));
+      if (ex.perSide && !s.warmup) fillSides(s, pre.r);
+      if (!(s.r > 0)) s.r = pre.r;
       s.done = true;
       for (let k = j + 1; k < item.p.sets.length; k++) {
         const n = item.p.sets[k];
@@ -519,8 +528,9 @@ export function toggleSet(i, j, who = 'me') {
     }
     const s = item.sets[j];
     if (s.done) { s.done = false; return; }
-    if (ex.perSide && !s.warmup) fillSides(s, item.target.max);
-    if (!(s.r > 0)) s.r = item.target.max;
+    const pre = presetReps(exType(ex), item.target, item.last, { increase: !!item.prog?.increase, perSide: !!ex.perSide }, workIndex(item.sets, j));
+    if (ex.perSide && !s.warmup) fillSides(s, pre.r);
+    if (!(s.r > 0)) s.r = pre.r;
     if (exType(ex) === 'weight' && !(s.w > 0)) s.w = item.prog?.weight || item.last?.sets?.[0]?.w || null;
     s.done = true;
     item.skipped = false; // wer einen Satz abhakt, holt die Übung nach
@@ -543,10 +553,14 @@ export function toggleSet(i, j, who = 'me') {
 }
 export function addSet(i, who = 'me') {
   updateWorkout((w) => {
-    const list = setsOf(w.items[i], who);
+    const item = w.items[i];
+    const ex = exById(item.ex);
+    const list = setsOf(item, who);
     const sets = list.filter((s) => !s.warmup);
     const lastSet = sets[sets.length - 1];
-    list.push({ w: lastSet ? lastSet.w : null, r: null, done: false });
+    const last = who === 'partner' ? item.p?.last : item.last;
+    const increase = who !== 'partner' && !!item.prog?.increase;
+    list.push({ w: lastSet ? lastSet.w : null, ...presetReps(exType(ex), item.target, last, { increase, perSide: !!ex.perSide }, sets.length), done: false });
   });
 }
 export function removeSet(i, j, who = 'me') { updateWorkout((w) => { setsOf(w.items[i], who).splice(j, 1); }); }
@@ -567,7 +581,7 @@ export function replaceExercise(i, exId) {
     const item = buildItem({ ex: exId, sets: t.sets, min: t.min, max: t.max, rest: t.rest, link: old.link });
     if (old.ausgleich) item.ausgleich = true;
     item.swappedFrom = old.ex;
-    if (w.partnerMode) item.p = buildPartnerPart({ ex: exId, sets: t.sets }, partnerSessions(w.partnerUid));
+    if (w.partnerMode) item.p = buildPartnerPart({ ex: exId, sets: t.sets, min: t.min }, partnerSessions(w.partnerUid));
     w.items[i] = item;
   });
 }

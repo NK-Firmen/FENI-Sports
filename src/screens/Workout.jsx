@@ -15,7 +15,8 @@ import { TopBar, Sheet, Confirm, Redirect, Segmented } from '../components/ui.js
 import { ExercisePicker } from '../components/ExercisePicker.jsx';
 import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash, IconSkip, IconLink, IconNote, IconPain } from '../components/Icons.jsx';
 import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
-import { fmtNum, fmtClock, fmtSetShort, parseNum } from '../lib/calc.js';
+import { fmtNum, fmtClock, fmtSetShort, DEFAULT_REPS } from '../lib/calc.js';
+import { ValueStepper } from '../components/ValueStepper.jsx';
 import { beep, unlockAudio } from '../lib/sound.js';
 import { Circuit } from './Circuit.jsx';
 
@@ -27,16 +28,34 @@ function useTicker(ms = 500) {
   useEffect(() => { const id = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(id); }, [ms]);
 }
 
-// Zahlenfeld, das beim Tippen Kommas erlaubt und erst beim Verlassen übernimmt
-function NumInput({ value, onCommit, placeholder, label, decimal }) {
-  const [text, setText] = useState(value ?? '');
-  const [focus, setFocus] = useState(false);
-  useEffect(() => { if (!focus) setText(value === null || value === undefined ? '' : String(value).replace('.', ',')); }, [value, focus]);
-  const commit = () => { setFocus(false); const n = parseNum(text); onCommit(n); };
+// Feld für den gewählten Satz: Gewicht und Wiederholungen mit Minus und Plus (Schritt des Geräts), Zahl antippen zum Eintippen
+function setPanelRows(type, sides, warmup) { return (type !== 'time' ? 1 : 0) + (sides && !warmup ? 2 : 1); }
+function SetPanel({ ex, type, inc, target, set, setName, who, sides, onPatch }) {
+  const step = inc || 1;
+  const repLabel = type === 'time' ? 'Sekunden' : 'Wiederholungen';
+  const repProps = type === 'time'
+    ? { step: 5, min: 5, max: 900, start: target.min || 30, unit: 's' }
+    : { step: 1, min: 1, max: 100, start: DEFAULT_REPS };
+  const row = (text, props) => (
+    <div class="stepper-row">
+      <span class="stepper-label">{text}</span>
+      <ValueStepper {...props} />
+    </div>
+  );
   return (
-    <input class="set-input" type="text" inputMode={decimal ? 'decimal' : 'numeric'} enterKeyHint="done" aria-label={label}
-      value={text} placeholder={placeholder} onFocus={(e) => { setFocus(true); e.currentTarget.select(); }}
-      onInput={(e) => setText(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    <div class="set-panel" role="group" aria-label={`Werte ${setName}${who}`}>
+      <div class="set-panel-head"><span>{setName}{who}</span><span>Zahl antippen zum Eintippen</span></div>
+      {type !== 'time' && row(ex.pair ? 'Je Hantel' : type === 'bodyweight' ? 'Zusatz' : 'Gewicht', {
+        value: set.w, step, min: 0, max: 500, decimal: true, unit: 'kg', start: ex.equipment === 'langhantel' ? 20 : step,
+        label: `Gewicht ${setName}${who}`, onChange: (n) => onPatch({ w: n })
+      })}
+      {sides && !set.warmup ? (
+        <>
+          {row('Links', { ...repProps, value: set.rL, label: `${repLabel} links ${setName}${who}`, onChange: (n) => onPatch({ rL: n }) })}
+          {row('Rechts', { ...repProps, value: set.rR, label: `${repLabel} rechts ${setName}${who}`, onChange: (n) => onPatch({ rR: n }) })}
+        </>
+      ) : row(type === 'time' ? 'Sekunden' : 'Wdh.', { ...repProps, value: set.r, label: `${repLabel} ${setName}${who}`, onChange: (n) => onPatch({ r: n }) })}
+    </div>
   );
 }
 
@@ -64,6 +83,9 @@ export function Workout() {
   const [busy, setBusy] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState('');
+  // Gewählter Satz für das Feld unten; ohne Auswahl ist es der aktuelle Satz
+  const [sel, setSel] = useState(null);
+  useEffect(() => { setSel(null); }, [workout ? `${workout.idx}|${workout.view}` : '']);
   useTicker(500);
 
   const rest = workout?.rest;
@@ -127,6 +149,8 @@ export function Workout() {
     : allDone ? 'Alle Sätze sind geschafft. Stark!' : 'Noch nicht alle Sätze sind abgehakt. Gespeichert werden nur die abgehakten Sätze.';
   const elapsed = (Date.now() - workout.startedAt) / 1000;
 
+  const selJ = sel !== null && sel < rows.length ? sel : currentJ;
+  const actJ = selJ >= 0 && !rows[selJ].done ? selJ : currentJ; // „abhaken“ gilt für den gewählten offenen Satz
   const doFinish = async () => {
     setBusy(true);
     await finishWorkout();
@@ -140,15 +164,15 @@ export function Workout() {
     const known = view === 'me' && item.prog?.weight > 0;
     if (!s.done && type === 'weight' && !(Number(s.w) > 0) && !known) {
       toast('Trag zuerst das Gewicht ein.');
-      const el = document.querySelectorAll('.set-row')[j]?.querySelector('input');
-      if (el) el.focus();
+      setSel(j);
       return;
     }
+    setSel(null);
     toggleSet(i, j, view);
   };
   const primary = () => {
     unlockAudio();
-    if (currentJ >= 0) { tryToggle(currentJ); return; }
+    if (actJ >= 0) { tryToggle(actJ); return; }
     if (otherOpen) { setView(view === 'partner' ? 'me' : 'partner'); return; }
     if (next) { setIdx(nextIdx); window.scrollTo(0, 0); return; }
     setFinishAsk(true);
@@ -159,14 +183,19 @@ export function Workout() {
     if (skipExercise(i)) { window.scrollTo(0, 0); toast(`${name} übersprungen`); } else setFinishAsk(true);
   };
   const whoText = view === 'partner' ? ` · ${workout.partnerName}` : '';
-  const primaryLabel = currentJ >= 0
-    ? (rows[currentJ].warmup ? 'Aufwärmsatz abhaken' : `Satz ${workSetNo(currentJ)} abhaken${whoText}`)
+  const primaryLabel = actJ >= 0
+    ? (rows[actJ].warmup ? 'Aufwärmsatz abhaken' : `Satz ${workSetNo(actJ)} abhaken${whoText}`)
     : otherOpen ? (view === 'partner' ? 'Zu deinen Sätzen' : `Sätze von ${workout.partnerName}`)
       : next ? 'Nächste Übung' : 'Training beenden';
   const openNote = () => { setNoteText(item.note || ''); setNoteOpen(true); };
+  const selSet = selJ >= 0 ? rows[selJ] : null;
+  const panelRows = selSet ? setPanelRows(type, sides, selSet.warmup) : 0;
+  const panelH = panelRows ? 32 + panelRows * 44 + (panelRows - 1) * 6 + 10 : 0;
+  const fmtW = (s) => (s.w !== null && s.w !== undefined && s.w !== '' ? fmtNum(s.w, 2) : type === 'bodyweight' ? '0' : '–');
+  const fmtR = (v) => (v !== null && v !== undefined && v !== '' ? v : '–');
 
   return (
-    <main class="screen has-actionbar">
+    <main class="screen has-actionbar" style={panelH ? { paddingBottom: `calc(${96 + panelH}px + var(--safe-bottom))` } : undefined}>
       <div class="topbar">
         <button class="icon-btn" aria-label="Zum Start, Training läuft weiter" onClick={() => goTab('home')}><IconBack /></button>
         <div class="center grow">
@@ -278,25 +307,25 @@ export function Workout() {
             const no = s.warmup ? null : workSetNo(j);
             const lastSet = s.warmup ? null : lastWork[no - 1];
             const isCur = j === currentJ;
+            const isSel = j === selJ;
+            const name = s.warmup ? 'Aufwärmsatz' : `Satz ${no}`;
             return (
-              <div key={j} class={`set-row ${sides ? 'sides' : ''} ${isCur ? 'current' : ''} ${s.done ? 'done' : ''}`}>
-                <span class="set-no" style={{ color: s.warmup ? 'var(--text-2)' : isCur ? 'var(--red-text)' : undefined }}>{s.warmup ? <span class="warm-tag">Aufw.</span> : no}</span>
+              <div key={j} class={`set-row ${sides ? 'sides' : ''} ${isCur ? 'current' : ''} ${isSel ? 'selected' : ''} ${s.done ? 'done' : ''}`} onClick={() => setSel(j)}>
+                <button class="set-no" aria-label={`${name} bearbeiten${whoText}`} aria-pressed={isSel ? 'true' : 'false'} style={{ color: s.warmup ? 'var(--text-2)' : isSel || isCur ? 'var(--red-text)' : undefined }}>{s.warmup ? <span class="warm-tag">Aufw.</span> : no}</button>
                 <span class="set-last">{s.warmup ? `${s.pct || ''}${s.pct ? ' %' : ''}` : lastSet ? fmtSetShort(ex, lastSet) : '–'}</span>
-                {type !== 'time' ? (
-                  <NumInput decimal value={s.w} placeholder={type === 'bodyweight' ? '0' : '–'} label={`Gewicht ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}${whoText}`} onCommit={(n) => updateSet(i, j, { w: n }, view)} />
-                ) : <span />}
+                {type !== 'time' ? <span class="set-val">{fmtW(s)}</span> : <span />}
                 {sides && !s.warmup ? (
                   <>
-                    <NumInput value={s.rL} placeholder={String(item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} links Satz ${no}${whoText}`} onCommit={(n) => updateSet(i, j, { rL: n }, view)} />
-                    <NumInput value={s.rR} placeholder={String(item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} rechts Satz ${no}${whoText}`} onCommit={(n) => updateSet(i, j, { rR: n }, view)} />
+                    <span class="set-val">{fmtR(s.rL)}</span>
+                    <span class="set-val">{fmtR(s.rR)}</span>
                   </>
                 ) : (
                   <>
-                    <NumInput value={s.r} placeholder={String(s.warmup ? s.r || '' : item.target.max)} label={`${type === 'time' ? 'Sekunden' : 'Wiederholungen'} ${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`}${whoText}`} onCommit={(n) => updateSet(i, j, { r: n }, view)} />
+                    <span class="set-val">{fmtR(s.r)}</span>
                     {sides && <span />}
                   </>
                 )}
-                <button class="set-check" aria-pressed={s.done ? 'true' : 'false'} aria-label={`${s.warmup ? 'Aufwärmsatz' : `Satz ${no}`} ${s.done ? 'erledigt' : 'abhaken'}`} onClick={() => tryToggle(j)}>
+                <button class="set-check" aria-pressed={s.done ? 'true' : 'false'} aria-label={`${name} ${s.done ? 'erledigt' : 'abhaken'}`} onClick={(e) => { e.stopPropagation(); tryToggle(j); }}>
                   {s.done ? <IconCheck size={20} color="#fff" /> : isCur ? <IconCheck size={20} color="var(--red-text)" /> : null}
                 </button>
               </div>
@@ -326,7 +355,14 @@ export function Workout() {
         </button>
       )}
 
-      <div class="actionbar"><button class="btn" onClick={primary} disabled={busy}>{primaryLabel}</button></div>
+      <div class={`actionbar${selSet ? ' stack' : ''}`}>
+        {selSet && (
+          <SetPanel key={`${i}-${view}-${selJ}`} ex={ex} type={type} inc={inc} target={item.target} set={selSet} sides={sides} who={whoText}
+            setName={`${selSet.warmup ? 'Aufwärmsatz' : `Satz ${workSetNo(selJ)}`}${selSet.done ? ' (abgehakt)' : ''}`}
+            onPatch={(patch) => updateSet(i, selJ, patch, view)} />
+        )}
+        <button class="btn" onClick={primary} disabled={busy}>{primaryLabel}</button>
+      </div>
 
       {rest && !restHidden && <RestOverlay workout={workout} restLeft={restLeft} onHide={() => hideRest(true)} />}
 
