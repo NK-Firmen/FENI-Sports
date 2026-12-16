@@ -8,7 +8,7 @@ import { Confirm, Sheet } from '../components/ui.jsx';
 import { RepStepper } from '../components/RepStepper.jsx';
 import { IconBack, IconInfo, IconMinus, IconPlus, IconPlay, IconSkip } from '../components/Icons.jsx';
 import { exById, exType, EQUIPMENT } from '../data/exercises.js';
-import { circuitSeconds, CIRCUIT_OPTIONS } from '../data/plans.js';
+import { circuitSeconds, CIRCUIT_OPTIONS, HOME_CIRCUIT_OPTIONS } from '../data/plans.js';
 import { fmtClock, fmtNum, parseNum } from '../lib/calc.js';
 import { beep, unlockAudio } from '../lib/sound.js';
 import { keepAwake } from '../lib/wakelock.js';
@@ -144,7 +144,7 @@ export function Circuit() {
                   <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}><span class="li-sub">Standard</span><span class="li-title" style={{ fontSize: '15px' }}>{exById(def).name}</span></span>
                 </button>
               )}
-              {CIRCUIT_OPTIONS.map((g) => {
+              {(w.home ? HOME_CIRCUIT_OPTIONS : CIRCUIT_OPTIONS).map((g) => {
                 const ids = g.ids.filter((id) => !used.has(id));
                 if (!ids.length) return null;
                 return (
@@ -226,13 +226,15 @@ export function Circuit() {
             {exType(ex) === 'weight' && set ? ' · ' : ''}{set && <span class="muted">{set}</span>}
           </p>
         )}
+        {w.home && ex.perSide && <p class="small mt-8" style={{ color: 'var(--gold)' }}>Nach {Math.round(c.work / 2)} Sekunden die Seite wechseln</p>}
         {after && <p class="small muted mt-8">Danach: {after.name}</p>}
       </section>
 
       {(phase === 'switch' || phase === 'pause') && (() => {
-        // Gerade geschaffte Station: Wiederholungen festhalten (Vorschlag aus der Runde davor oder dem letzten Zirkel)
+        // Gerade geschaffte Station: Wiederholungen festhalten (Vorschlag aus der Runde davor oder dem letzten Zirkel); nicht bei Halteübungen
         const sIdx = order[run.k];
         const sx = w.stations[sIdx];
+        if (w.home && exType(exById(sx.ex)) === 'time') return null;
         const roundDone = run.round;
         const val = sx.reps?.[roundDone - 1];
         const before = sx.reps?.[roundDone - 2];

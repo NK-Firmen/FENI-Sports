@@ -605,6 +605,42 @@ export const EXERCISES = [
     mistakes: ['Den Kopf in den Nacken legen.', 'Zu hoch heben und ins Hohlkreuz gehen.', 'Mit Schwung arbeiten.'],
     tip: 'Eine kleine Bewegung reicht. Wenn der untere Rücken dabei zwickt, nimm lieber Bird Dog.'
   },
+  {
+    id: 'dead_bug', name: 'Dead Bug (Käfer)', equipment: 'koerper', group: 'rumpf', type: 'bodyweight', setup: 'auf der Matte',
+    muscles: ['Gerader Bauch', 'Rumpf', 'Hüftbeuger'], settings: [],
+    steps: [
+      'Auf den Rücken legen, die Arme senkrecht nach oben strecken, Hüfte und Knie im rechten Winkel anheben.',
+      'Den unteren Rücken sanft in die Matte drücken.',
+      'Den rechten Arm nach hinten und das linke Bein nach vorne strecken, bis beide knapp über dem Boden sind.',
+      'Langsam zurück und die Seiten abwechseln. Jede Seite zählt einzeln.'
+    ],
+    mistakes: ['Der untere Rücken hebt von der Matte ab.', 'Zu schnell.', 'Luft anhalten.'],
+    tip: 'Je weiter Arm und Bein gestreckt sind, desto schwerer. Zum Einstieg nur die Beine bewegen.'
+  },
+  {
+    id: 'beinheben_liegend', name: 'Beinheben im Liegen', equipment: 'koerper', group: 'rumpf', type: 'bodyweight', setup: 'auf der Matte',
+    muscles: ['Gerader Bauch', 'Hüftbeuger'], settings: [],
+    steps: [
+      'Auf den Rücken legen, die Hände flach neben oder unter das Gesäß.',
+      'Die gestreckten Beine langsam anheben, bis sie senkrecht stehen.',
+      'Langsam wieder absenken, kurz vor dem Boden stoppen.',
+      'Der untere Rücken bleibt die ganze Zeit an der Matte.'
+    ],
+    mistakes: ['Hohlkreuz beim Absenken.', 'Die Beine fallen lassen.', 'Mit Schwung hochziehen.'],
+    tip: 'Zu schwer? Die Knie leicht beugen oder die Beine nicht so tief absenken.'
+  },
+  {
+    id: 'fahrrad_crunches', name: 'Fahrrad-Crunches', equipment: 'koerper', group: 'rumpf', type: 'bodyweight', setup: 'auf der Matte',
+    muscles: ['Seitliche Bauchmuskeln', 'Gerader Bauch'], settings: [],
+    steps: [
+      'Auf den Rücken legen, die Hände locker an den Kopf, die Beine angehoben.',
+      'Den rechten Ellbogen zum linken Knie drehen und dabei das rechte Bein strecken.',
+      'Ohne Pause die Seite wechseln, wie beim Radfahren.',
+      'Ruhig weiteratmen, jede Seite zählt einzeln.'
+    ],
+    mistakes: ['Am Kopf ziehen.', 'Nur die Ellbogen bewegen, statt den Oberkörper zu drehen.', 'Zu hastig.'],
+    tip: 'Langsam ist schwerer als schnell: Die Drehung kurz halten.'
+  },
   // ---------- Medizinball & Band ----------
   {
     id: 'russian_twists', name: 'Russian Twists', equipment: 'medizinball', group: 'rumpf', setup: 'Medizinball 2, 3 oder 7 kg',

@@ -259,6 +259,47 @@ export function splitSessions(list = []) {
   for (const s of list) (isSport(s) ? sports : isHandover(s) ? handovers : sessions).push(s);
   return { sessions, sports, handovers };
 }
+// ---------- Partner-Übergaben ----------
+// Ein gemeinsames Training zählt sofort auch beim Partner, schon bevor er die App öffnet, aber nie doppelt.
+const endOf = (s) => s.endedAt || s.startedAt + (s.durationSec || 0) * 1000;
+export const handoverHasContent = (h) => (h.exercises || []).some((e) => e.sets?.length) || (h.mode === 'zirkel' && h.stationsDone > 0);
+// Schon übernommen, oder hat der Partner zur gleichen Zeit selbst ein Training eingetragen? Dann zählt die Übergabe nicht noch einmal.
+export function handoverCovered(h, sessions = []) {
+  const id = `in-${h.id}`;
+  const hEnd = endOf(h);
+  return sessions.some((s) => s.id === id || (s.startedAt < hEnd && h.startedAt < endOf(s)));
+}
+// Die Übergabe als Training des Partners, so wie es beim Übernehmen gespeichert wird (fromUid = wer sie geschrieben hat)
+export function handoverAsSession(h, fromUid = h.fromUid) {
+  const { kind, forUid, forName, fromUid: _from, fromName, updatedAt, ...rest } = h;
+  const exercises = (h.exercises || []).filter((e) => e.sets?.length);
+  return { ...rest, id: `in-${h.id}`, partnerUid: fromUid, partnerName: fromName || '', importedFrom: fromUid, exercises };
+}
+// lists: { uid: { sessions, sports, handovers } } → je Person die Übergaben der anderen, die bei ihr noch fehlen
+export function pendingHandovers(lists) {
+  const out = {};
+  for (const [from, l] of Object.entries(lists)) {
+    for (const h of l.handovers || []) {
+      const to = lists[h.forUid];
+      if (!to || h.forUid === from || !handoverHasContent(h)) continue;
+      const have = out[h.forUid] || [];
+      if (handoverCovered(h, to.sessions) || handoverCovered(h, have)) continue;
+      out[h.forUid] = [...have, handoverAsSession(h, from)];
+    }
+  }
+  return out;
+}
+// Trainings je Person inklusive der noch nicht angekommenen Übergaben (added = die dazugezählten)
+export function withHandovers(lists) {
+  const extra = pendingHandovers(lists);
+  const out = {};
+  for (const [uid, l] of Object.entries(lists)) {
+    const added = extra[uid] || [];
+    out[uid] = { sessions: added.length ? [...l.sessions, ...added].sort((a, b) => b.startedAt - a.startedAt) : l.sessions, sports: l.sports || [], added };
+  }
+  return out;
+}
+
 export const MAX_WORKOUT_SEC = 2 * 3600; // ein Training zählt höchstens 2 Stunden, auch wenn es nicht beendet wurde
 export function activeSec(sessions = [], sports = [], from = 0, to = Infinity) {
   let sum = 0;

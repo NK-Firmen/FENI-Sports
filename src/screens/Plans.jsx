@@ -11,7 +11,7 @@ import { hasCircuit, estimateDayMinutes } from '../data/plans.js';
 import { firstName } from '../lib/calc.js';
 
 function planMeta(p) {
-  if (p.kind === 'single') { const d = p.days[0]; return `${d.items.length} ${d.items.length === 1 ? 'Übung' : 'Übungen'} · ca. ${estimateDayMinutes(d)} Min.`; }
+  if (p.kind === 'single') { const d = p.days[0]; return d.circuit ? `Zirkel · ${d.items.length} Stationen · ca. ${estimateDayMinutes(d)} Min.` : `${d.items.length} ${d.items.length === 1 ? 'Übung' : 'Übungen'} · ca. ${estimateDayMinutes(d)} Min.`; }
   const n = p.days.length;
   return `${n} ${n === 1 ? 'Tag' : 'Tage'} · ${p.weeks} Wochen${p.freq ? ` · ${p.freq}` : ''}`;
 }
@@ -75,7 +75,7 @@ export function Plans() {
             <button class="list-item" onClick={() => navigate('plan', { id: p.id })}>
               <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span class="li-title">{p.name}</span>
-                <span class="li-sub">von {p.ownerUid === user.uid ? 'dir' : firstName(p.ownerName || '')} · {planMeta(p)}</span>
+                <span class="li-sub">{p.builtin ? (p.days[0].home ? 'Für zu Hause, ohne Geräte' : 'Fertiger Tag') : `von ${p.ownerUid === user.uid ? 'dir' : firstName(p.ownerName || '')}`} · {planMeta(p)}</span>
               </span>
               <IconNext size={18} color="var(--text-2)" />
             </button>
@@ -110,7 +110,7 @@ export function PlanDetail({ id }) {
   const own = !plan.builtin && plan.ownerUid === user.uid;
   const single = plan.kind === 'single';
   const copy = () => navigate('editor', single ? { copyOf: plan.id, single: true } : { copyOf: plan.id });
-  const title = single ? (own ? 'Dein Einzeltag' : `Einzeltag von ${firstName(plan.ownerName || '')}`) : plan.builtin ? 'Fertiger Plan' : own ? 'Dein Plan' : `Plan von ${firstName(plan.ownerName || '')}`;
+  const title = single ? (plan.builtin ? 'Fertiger Einzeltag' : own ? 'Dein Einzeltag' : `Einzeltag von ${firstName(plan.ownerName || '')}`) : plan.builtin ? 'Fertiger Plan' : own ? 'Dein Plan' : `Plan von ${firstName(plan.ownerName || '')}`;
   return (
     <main class="screen has-actionbar">
       <TopBar onBack={back} title={title} />

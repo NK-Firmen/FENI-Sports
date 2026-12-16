@@ -5,7 +5,7 @@ import { Badge } from '../components/Badge.jsx';
 import { erfolgById } from '../lib/erfolge.js';
 import { Redirect, Sheet } from '../components/ui.jsx';
 import { IconClose, IconMedal, IconUp, IconNote, IconUsers } from '../components/Icons.jsx';
-import { exById } from '../data/exercises.js';
+import { exById, exType } from '../data/exercises.js';
 import { FOCUS_LABEL, routineItems, routineMinutes } from '../data/routines.js';
 import { fmtMinutes, fmtInt, fmtBest } from '../lib/calc.js';
 
@@ -68,7 +68,8 @@ export function Summary() {
         const n = session.stations.length;
         const lastIdx = (session.start + n - 1) % n;
         const lastRound = session.circuit.rounds;
-        const needLast = session.roundsDone === lastRound && !(session.stations[lastIdx].reps?.[lastRound - 1] > 0);
+        const holdOnly = (st) => session.home && exType(exById(st.ex)) === 'time';
+        const needLast = session.roundsDone === lastRound && !(session.stations[lastIdx].reps?.[lastRound - 1] > 0) && !holdOnly(session.stations[lastIdx]);
         const setLast = (v) => {
           const stations = session.stations.map((st, k) => {
             if (k !== lastIdx) return st;
@@ -77,7 +78,7 @@ export function Summary() {
           });
           updateLastSession({ stations });
         };
-        const rows = session.stations.map((st) => {
+        const rows = session.stations.filter((st) => !holdOnly(st)).map((st) => {
           const total = (st.reps || []).reduce((a, r) => a + (Number(r) || 0), 0);
           const prev = lastStationReps(st.ex, sessions, session.id);
           return { st, total, diff: total && prev ? total - prev.total : null };
@@ -132,7 +133,9 @@ export function Summary() {
       {partner && (
         <section class="card hint mt-8" aria-label="Training deines Partners">
           <IconUsers size={22} color="var(--red-text)" />
-          <p>Das Training von <strong>{partner.name}</strong> ist mit gespeichert ({partner.setCount} {partner.setCount === 1 ? 'Satz' : 'Sätze'}). Es erscheint automatisch in seinem FENI.</p>
+          {partner.circuit
+            ? <p>Der Zirkel ist auch für <strong>{partner.name}</strong> gespeichert, mit Stationen, Runden und Dauer. Er erscheint automatisch in seinem FENI.</p>
+            : <p>Das Training von <strong>{partner.name}</strong> ist mit gespeichert ({partner.setCount} {partner.setCount === 1 ? 'Satz' : 'Sätze'}). Es erscheint automatisch in seinem FENI.</p>}
         </section>
       )}
 

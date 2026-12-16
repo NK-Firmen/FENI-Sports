@@ -175,6 +175,12 @@ export function createFirebaseStore(config, { onWriteError } = {}) {
       if (snap.metadata.fromCache) return { offline: true, items: snap.docs.map(sessionOf) };
       return { full: true, items: snap.docs.map(sessionOf), mark: markOf(snap.docs, { s: 0, n: 0 }) };
     },
+    // Von dieser Person für dich erfasste Trainings (Partner-Modus), auch ältere. Ohne Netz: null
+    async listHandoversFor(uid, forUid) {
+      const snap = await gets(query(sessionsCol(uid), where('forUid', '==', forUid), limit(300)));
+      if (snap.metadata.fromCache) return null;
+      return snap.docs.map(sessionOf).filter((s) => !s.deleted && s.kind === 'partner');
+    },
     saveSession(session) {
       const { id, ...data } = session;
       return fire(setDoc(doc(db, 'users', myUid(), 'sessions', id), { ...data, updatedAt: serverTimestamp() }));

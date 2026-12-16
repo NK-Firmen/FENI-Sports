@@ -132,6 +132,26 @@ export const CIRCUIT_OPTIONS = [
   { name: 'Rumpf', ids: ['medball_seitwurf', 'russian_twists'] }
 ];
 
+// Tauschoptionen fürs Homeworkout: nur Übungen ohne Geräte
+export const HOME_CIRCUIT_OPTIONS = [
+  { name: 'Rumpf', ids: ['crunches', 'fahrrad_crunches', 'dead_bug', 'beinheben_liegend', 'plank', 'seitstuetz', 'bird_dog', 'superman'] },
+  { name: 'Ausdauer', ids: ['mountain_climbers', 'hampelmann'] }
+];
+
+// Feste Einzeltage für alle (ohne 6-Wochen-Plan)
+// Homeworkout: ohne Geräte, als Zirkel auf Zeit: 8 Übungen × 40 Sek., 20 Sek. Wechsel, 3 Runden, 1 Min. Pause = 25 Min.
+export const BUILTIN_SINGLES = [
+  {
+    id: 'home-bauch-rumpf', builtin: true, kind: 'single', name: 'Homeworkout Bauch und Rumpf', weeks: 1, visibility: 'all',
+    description: 'Für zu Hause, ohne Geräte, nur mit Matte. Acht Übungen für Bauch, seitliche Bauchmuskeln und unteren Rücken, je 40 Sekunden, drei Runden.',
+    days: [{
+      id: 'home-bauch-rumpf', name: 'Homeworkout Bauch und Rumpf', focus: 'rumpf', home: true,
+      circuit: { work: 40, switch: 20, rounds: 3, pause: 60 },
+      items: ['crunches', 'superman', 'fahrrad_crunches', 'dead_bug', 'seitstuetz', 'beinheben_liegend', 'bird_dog', 'plank'].map((ex) => ({ ex }))
+    }]
+  }
+];
+
 export const isCircuitDay = (day) => !!day?.circuit;
 export const hasCircuit = (plan) => plan.days.some(isCircuitDay);
 export function circuitSeconds(c, n) {

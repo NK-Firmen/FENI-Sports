@@ -2,7 +2,7 @@
 // Erreichte Erfolge stehen im Profil (für die Gruppe sichtbar) als Liste [{ id, at }].
 import { exById } from '../data/exercises.js';
 import { BUILTIN_PLANS } from '../data/plans.js';
-import { workOf, splitSessions, activeSec, DAY } from './calc.js';
+import { workOf, splitSessions, activeSec, withHandovers, DAY } from './calc.js';
 
 export const ERFOLG_GRUPPEN = [
   { id: 'fleiss', name: 'Fleiß' }, { id: 'kraft', name: 'Kraft' }, { id: 'rekorde', name: 'Rekorde' },
@@ -63,7 +63,7 @@ export function nextArchiv(archiv, sessions, now = Date.now()) {
 
 // ---------- Berechnen ----------
 // earned: { id: Zeitpunkt } (null = schon vor dem geladenen Zeitraum erreicht), progress: Stand für die Anzeige
-export function computeErfolge({ me, sessions = [], sports = [], plans = [], members = [], boardCache = null, archiv = null, bests = {}, planWeeks = {}, cuts = [], now = Date.now() }) {
+export function computeErfolge({ me, sessions = [], sports = [], handovers = [], plans = [], members = [], boardCache = null, archiv = null, bests = {}, planWeeks = {}, cuts = [], now = Date.now() }) {
   const a = { ...leeresArchiv(), ...(archiv || {}) };
   const list = sessions.filter((s) => s.startedAt >= a.bis && !s.deleted).sort((x, y) => x.startedAt - y.startedAt);
   const earned = {};
@@ -146,8 +146,12 @@ export function computeErfolge({ me, sessions = [], sports = [], plans = [], mem
     const to = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
     if ((cache.syncedAt || 0) >= to && from >= (cache.syncedAt || 0) - 41 * DAY) {
       const val = (ss, sp) => ({ n: ss.filter((s) => s.startedAt >= from && s.startedAt < to).length, a: activeSec(ss, sp, from, to) });
-      const mine = val(sessions, sports);
-      const rest = others.map((m) => { const x = splitSessions((cache.people[m.uid] && cache.people[m.uid].items) || []); return val(x.sessions, x.sports); });
+      // Wie in der Bestenliste: Partner-Übergaben zählen schon für die Person, für die sie erfasst wurden
+      const lists = { [me]: { sessions: sessions.filter((s) => !s.deleted), sports, handovers } };
+      for (const m of others) lists[m.uid] = splitSessions((cache.people[m.uid] && cache.people[m.uid].items) || []);
+      const all = withHandovers(lists);
+      const mine = val(all[me].sessions, all[me].sports);
+      const rest = others.map((m) => val(all[m.uid].sessions, all[m.uid].sports));
       const top = (k) => mine[k] > 0 && rest.every((o) => o[k] <= mine[k]);
       if (top('n') || top('a')) set('monat_1', to - 1);
     }

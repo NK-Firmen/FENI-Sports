@@ -1,6 +1,6 @@
 // Zentraler Zustand der App und alle Aktionen (Anmeldung, Navigation, Training, Pläne)
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { BUILTIN_PLANS } from './data/plans.js';
+import { BUILTIN_SINGLES, BUILTIN_PLANS } from './data/plans.js';
 import { exById, exType, exInc, isExercise } from './data/exercises.js';
 import { guessFocus, ROUTINE_CATALOG, defaultIds, baseValue } from './data/routines.js';
 import { SPORTS } from './data/sports.js';
@@ -10,14 +10,15 @@ import { balanceReport, ausgleichPicks, ausgleichTarget } from './lib/balance.js
 import { strengthReport } from './lib/kraft.js';
 import {
   DAY, uid, lastPerformance, progression, warmupSets, sessionVolume, sessionSetCount, findRecords,
-  mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart, lastStationWeight
+  mergeBests, computeBests, workOf, nextDayIndex, planWeek, splitSessions, weekStart, lastStationWeight,
+  withHandovers, handoverAsSession, handoverCovered, handoverHasContent, MAX_WORKOUT_SEC
 } from './lib/calc.js';
 
 const TABS = ['home', 'plans', 'progress', 'leaderboard'];
 
 let state = {
   boot: 'loading', authView: 'login', store: null, mode: null,
-  user: null, access: null, profile: null, members: [], sessions: [], sports: [], plans: [],
+  user: null, access: null, profile: null, members: [], sessions: [], sports: [], handovers: [], plans: [],
   nav: [{ name: 'home', params: {} }], workout: null, toast: null, updateReady: false,
   board: null, boardCache: null, sync: null, lastSummary: null, error: null, body: null, pain: null
 };
@@ -67,7 +68,7 @@ function setWorkout(w) { persistWorkout(w); setState({ workout: w }); }
 
 // ---------- Letzter Stand auf dem Handy, damit die App sofort startet ----------
 const SNAP_KEY = 'feni.snapshot';
-const SNAP_KEYS = ['access', 'profile', 'sessions', 'sports', 'plans', 'members', 'sync'];
+const SNAP_KEYS = ['access', 'profile', 'sessions', 'sports', 'handovers', 'plans', 'members', 'sync'];
 const BOARD_KEY = 'feni.boardcache';
 function readSnapshot() {
   try {
@@ -80,12 +81,12 @@ function clearSnapshot() {
 }
 function writeSnapshot() {
   if (state.mode !== 'firebase' || state.boot !== 'app' || !state.user || !state.profile) return;
-  const { user, access, profile, sessions, sports, plans, members, sync } = state;
-  const snap = { v: 1, user, access, profile, sessions, sports, plans, members, sync, savedAt: Date.now() };
+  const { user, access, profile, sessions, sports, handovers, plans, members, sync } = state;
+  const snap = { v: 1, user, access, profile, sessions, sports, handovers, plans, members, sync, savedAt: Date.now() };
   try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch {
     // Speicher voll: dann nur die letzten Monate merken und beim nächsten Start wieder alles laden
     const recent = (list) => list.filter((s) => s.startedAt >= Date.now() - 120 * DAY);
-    try { localStorage.setItem(SNAP_KEY, JSON.stringify({ ...snap, sessions: recent(sessions), sports: recent(sports), sync: null })); } catch { clearSnapshot(); }
+    try { localStorage.setItem(SNAP_KEY, JSON.stringify({ ...snap, sessions: recent(sessions), sports: recent(sports), handovers: recent(handovers || []), sync: null })); } catch { clearSnapshot(); }
   }
 }
 // Bestenliste: Trainings der anderen aus den letzten 6 Wochen, damit nur noch Änderungen geholt werden müssen
@@ -111,8 +112,8 @@ export function boot(store) {
     store.assumeUser(snap.user.uid);
     setState({ user: snap.user });
     setState({
-      access: snap.access, profile: snap.profile, sessions: snap.sessions || [], sports: snap.sports || [], plans: snap.plans || [], members: snap.members || [],
-      sync: snap.sync || null, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }]
+      access: snap.access, profile: snap.profile, sessions: snap.sessions || [], sports: snap.sports || [], handovers: snap.handovers || [], plans: snap.plans || [], members: snap.members || [],
+      sync: 'handovers' in snap ? snap.sync || null : null, workout: loadWorkout(), boot: 'app', nav: [{ name: 'home', params: {} }]
     });
     // Letzter Stand der Bestenliste: wird beim Öffnen sofort gezeigt und dabei aufgefrischt
     const cache = readBoardCache(snap.user.uid);
@@ -121,7 +122,7 @@ export function boot(store) {
   store.onAuth(async (user) => {
     if (!user) {
       clearSnapshot(); savedHere.clear();
-      setState({ boot: 'auth', authView: 'login', user: null, profile: null, sessions: [], sports: [], sync: null, board: null, boardCache: null, body: null, pain: null });
+      setState({ boot: 'auth', authView: 'login', user: null, profile: null, sessions: [], sports: [], handovers: [], sync: null, board: null, boardCache: null, body: null, pain: null });
       return;
     }
     if (snap && state.boot === 'app' && state.user && state.user.uid === user.uid && user.emailVerified) {
@@ -131,7 +132,7 @@ export function boot(store) {
     }
     if (snap && state.user && state.user.uid !== user.uid) {
       clearSnapshot(); savedHere.clear();
-      setState({ sessions: [], sports: [], sync: null, board: null, boardCache: null });
+      setState({ sessions: [], sports: [], handovers: [], sync: null, board: null, boardCache: null });
     }
     setState({ user });
     if (!user.emailVerified) { setState({ boot: 'auth', authView: 'verify' }); return; }
@@ -170,10 +171,10 @@ function applyMine(result) {
   if (!result || !state.user || state.user.uid !== result.uid) return {};
   const { res, uid, since } = result;
   const meta = state.sync && state.sync.uid === uid ? state.sync : null;
-  const local = [...state.sessions, ...state.sports];
+  const local = [...state.sessions, ...state.sports, ...(state.handovers || [])];
   if (res.offline) {
     // Ohne Netz bleibt der Stand auf dem Handy; nur wenn noch gar nichts da ist, das Zwischengespeicherte nehmen
-    if (!meta && !local.length && res.items) { const { sessions, sports } = splitSessions(res.items.filter((s) => !s.deleted && s.startedAt >= since)); return { sessions, sports }; }
+    if (!meta && !local.length && res.items) { const { sessions, sports, handovers } = splitSessions(res.items.filter((s) => !s.deleted && s.startedAt >= since)); return { sessions, sports, handovers }; }
     return {};
   }
   let all;
@@ -185,8 +186,8 @@ function applyMine(result) {
     all = mergeChanges(local, res.items, since);
   }
   const sync = { uid, mark: res.full ? res.mark : laterMark(meta && meta.mark, res.mark), fullAt: res.full ? Date.now() : (meta && meta.fullAt) || 0 };
-  const { sessions, sports } = splitSessions(all);
-  return { sessions, sports, sync };
+  const { sessions, sports, handovers } = splitSessions(all);
+  return { sessions, sports, handovers, sync };
 }
 
 // Zugang und Daten gleichzeitig laden statt nacheinander
@@ -283,7 +284,8 @@ export function allPlans() {
 }
 // Einzeltage: ein einzelner Trainingstag ohne 6-Wochen-Plan, wie eigene Pläne für alle sichtbar
 export function singleDays() {
-  return state.plans.filter((p) => p.kind === 'single').map((p) => ({ ...p, builtin: false })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const own = state.plans.filter((p) => p.kind === 'single').map((p) => ({ ...p, builtin: false })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return [...own, ...BUILTIN_SINGLES];
 }
 export function findPlan(id) { return allPlans().find((p) => p.id === id) || singleDays().find((p) => p.id === id) || null; }
 // Freies Training: leer starten und die Übungen im Training hinzufügen
@@ -394,7 +396,7 @@ export function startWorkout({ plan, dayIndex, partner, partnerMode = false, aus
     const ids = defaults.map((d, k) => (Array.isArray(mine) && mine.length === defaults.length && isExercise(mine[k]) ? mine[k] : d));
     const w = {
       id: uid(), mode: 'zirkel', planId: plan.id, planName: plan.name, dayId: day.id, dayName: day.name, focus: day.focus || 'ganzkoerper',
-      startedAt: Date.now(), partnerUid: partner?.uid || '', partnerName: partner?.name || '', items: [],
+      startedAt: Date.now(), partnerUid: partner?.uid || '', partnerName: partner?.name || '', partnerMode: !!partner && !!partnerMode, items: [], ...(day.home ? { home: true } : {}),
       circuit: { ...day.circuit }, start: 0, run: null,
       defaults, stations: ids.map((ex) => ({ ex, w: lastStationWeight(ex, state.sessions) }))
     };
@@ -626,7 +628,7 @@ export async function finishWorkout() {
   let partner = null;
   if (w.partnerMode && w.partnerUid) {
     const pExercises = w.items
-      .map((it) => ({ ex: it.ex, assist: it.p?.assist || '', sets: it.p ? doneSets(it.p.sets) : [] }))
+      .map((it) => ({ ex: it.ex, assist: it.p?.assist || '', sets: it.p ? doneSets(it.p.sets) : [], ...(it.ausgleich ? { ausgleich: true } : {}) }))
       .filter((e) => e.sets.length);
     if (pExercises.length) {
       const me = state.user?.uid;
@@ -637,7 +639,7 @@ export async function finishWorkout() {
         startedAt: w.startedAt, endedAt, durationSec: session.durationSec, exercises: pExercises,
         volume: sessionVolume(pExercises), setCount: sessionSetCount(pExercises)
       };
-      await state.store.saveSession(handover);
+      await saveHandover(handover);
       partner = { name: w.partnerName, setCount: handover.setCount };
     }
   }
@@ -660,34 +662,56 @@ export async function updateLastSession(patch) {
   if (exists) await state.store.saveSession(session);
 }
 
-// Vom Partner erfasste Trainings übernehmen (sie kommen mit der Bestenliste, dort stehen die Trainings aller)
-async function importHandovers(people) {
+// Vom Partner erfasste Trainings übernehmen. list: Übergaben mit fromUid = wer sie geschrieben hat
+let importing = Promise.resolve();
+function importHandovers(list) {
+  importing = importing.then(() => importNow(list)).catch((err) => { console.error(err); return 0; });
+  return importing;
+}
+async function importNow(list) {
   const me = state.user?.uid;
-  if (!me) return;
-  const incoming = [];
-  for (const p of Object.values(people || {})) for (const h of p.items || []) if (h.kind === 'partner' && h.forUid === me) incoming.push(h);
-  for (const h of incoming.sort((a, b) => a.startedAt - b.startedAt)) {
-    const id = `in-${h.id}`;
-    if (state.sessions.some((x) => x.id === id)) continue;
-    const exercises = (h.exercises || []).filter((e) => e.sets?.length);
-    if (!exercises.length) continue;
+  if (!me || !list.length) return 0;
+  const done = [];
+  // Läuft bei dir gerade ein Training zur gleichen Zeit, wird erst nach dem Beenden entschieden (sonst zählt es doppelt)
+  const w = state.workout;
+  const running = w ? [{ id: 'laufend', startedAt: w.startedAt, endedAt: Math.min(Date.now(), w.startedAt + MAX_WORKOUT_SEC * 1000) }] : [];
+  for (const h of [...list].sort((a, b) => a.startedAt - b.startedAt)) {
+    if (h.kind !== 'partner' || h.forUid !== me || !handoverHasContent(h)) continue;
+    // Schon da oder zur gleichen Zeit selbst eingetragen: nicht doppelt
+    if (handoverCovered(h, [...state.sessions, ...running])) continue;
+    const base = handoverAsSession(h);
+    const exercises = base.exercises;
     const prevBests = { ...computeBests(state.sessions), ...(state.profile?.bests || {}) };
-    const session = {
-      id, planId: h.planId, planName: h.planName, dayId: h.dayId, dayName: h.dayName, focus: h.focus,
-      startedAt: h.startedAt, endedAt: h.endedAt, durationSec: h.durationSec,
-      partnerUid: h.fromUid, partnerName: h.fromName, exercises,
-      volume: sessionVolume(exercises), setCount: sessionSetCount(exercises), prs: findRecords(exercises, prevBests), importedFrom: h.fromUid
-    };
-    savedHere.add(id);
+    const session = { ...base, volume: sessionVolume(exercises), setCount: sessionSetCount(exercises), prs: findRecords(exercises, prevBests) };
+    savedHere.add(session.id);
     await state.store.saveSession(session);
-    const bests = mergeBests(state.profile?.bests || {}, exercises, h.startedAt);
+    const bests = exercises.length ? mergeBests(state.profile?.bests || {}, exercises, h.startedAt) : state.profile?.bests || {};
     const lastSessionAt = Math.max(state.profile?.lastSessionAt || 0, h.startedAt);
     const sessions = [session, ...state.sessions].sort((a, b) => b.startedAt - a.startedAt);
     setState({ sessions, profile: { ...state.profile, bests, lastSessionAt } });
     state.store.saveProfile({ bests, lastSessionAt });
-    toast(`${h.fromName || 'Dein Partner'} hat dein Training eingetragen: ${h.dayName}`);
+    done.push(h);
   }
-  if (incoming.length) toastErfolge(refreshErfolge());
+  if (!done.length) return 0;
+  const names = [...new Set(done.map((h) => h.fromName || 'Dein Partner'))];
+  toast(done.length === 1 ? `${names[0]} hat dein Training eingetragen: ${done[0].dayName}`
+    : names.length === 1 ? `${names[0]} hat ${done.length} Trainings für dich eingetragen` : `${done.length} Trainings von deinen Trainingspartnern übernommen`);
+  // Bestenliste gleich neu berechnen
+  if (state.board) setState({ board: buildBoard(state.members, state.boardCache, { offline: state.board.offline, at: state.board.at }) });
+  toastErfolge(refreshErfolge());
+  return done.length;
+}
+// Übergaben an dich aus den Trainings der anderen (fromUid ist immer die Person, in deren Liste sie stehen)
+function handoversFor(me, uid, items = []) {
+  return items.filter((h) => h.kind === 'partner' && h.forUid === me && !h.deleted).map((h) => ({ ...h, fromUid: uid }));
+}
+// Einmal am Tag: auch ältere Übergaben gezielt holen (die Bestenliste lädt nur die letzten Wochen)
+async function importOlderHandovers(others) {
+  const me = state.user?.uid;
+  if (!me || !others.length || !state.store.listHandoversFor) return 0;
+  const since = Date.now() - MINE_DAYS * DAY;
+  const res = await Promise.all(others.map((m) => state.store.listHandoversFor(m.uid, me).then((items) => handoversFor(me, m.uid, items || []), () => [])));
+  return importHandovers(res.flat().filter((h) => h.startedAt >= since));
 }
 
 export async function saveSingleDay(name, items) {
@@ -796,7 +820,7 @@ export async function finishCircuit() {
     partnerUid: w.partnerUid, partnerName: w.partnerName,
     circuit: w.circuit, start: w.start,
     stations: w.stations.map((s) => ({ ex: s.ex, w: Number(s.w) || 0, ...(Array.isArray(s.reps) && s.reps.some((r) => r > 0) ? { reps: s.reps.map((r) => Number(r) || 0) } : {}) })),
-    stationsDone, roundsDone: Math.floor(stationsDone / n), exercises: [], volume: 0, setCount: 0, prs: []
+    stationsDone, roundsDone: Math.floor(stationsDone / n), exercises: [], volume: 0, setCount: 0, prs: [], ...(w.home ? { home: true } : {})
   };
   if (stationsDone > 0) {
     savedHere.add(session.id);
@@ -805,10 +829,29 @@ export async function finishCircuit() {
     setState({ sessions, profile: { ...state.profile, lastSessionAt: w.startedAt }, board: null });
     state.store.saveProfile({ lastSessionAt: w.startedAt });
   }
+  let partner = null;
+  if (w.partnerMode && w.partnerUid && stationsDone > 0) {
+    const handover = {
+      id: `${w.id}-partner`, kind: 'partner', mode: 'zirkel', forUid: w.partnerUid, forName: w.partnerName,
+      fromUid: state.user?.uid, fromName: firstNameOf(state.profile?.name || ''),
+      planId: w.planId, planName: w.planName, dayId: w.dayId, dayName: w.dayName, focus: w.focus,
+      startedAt: w.startedAt, endedAt, durationSec: session.durationSec,
+      circuit: w.circuit, start: w.start, stations: w.stations.map((s) => ({ ex: s.ex })),
+      stationsDone, roundsDone: session.roundsDone, exercises: [], volume: 0, setCount: 0, ...(w.home ? { home: true } : {})
+    };
+    await saveHandover(handover);
+    partner = { name: w.partnerName, circuit: true };
+  }
   setWorkout(null);
   const erfolge = stationsDone > 0 ? refreshErfolge() : [];
-  setState({ lastSummary: { session, next: [], erfolge } });
+  setState({ lastSummary: { session, next: [], erfolge, partner } });
   return session;
+}
+// Übergabe speichern und behalten: Sie zählt sofort in allen Bestenlisten für den Partner
+async function saveHandover(handover) {
+  savedHere.add(handover.id);
+  setState({ handovers: [handover, ...(state.handovers || []).filter((h) => h.id !== handover.id)], board: null });
+  await state.store.saveSession(handover);
 }
 
 // ---------- Anderer Sport ----------
@@ -851,14 +894,27 @@ export function markWeeklySeen(now = Date.now()) {
 
 // ---------- Bestenliste ----------
 // Eigene Trainings kommen vom Handy, die der anderen aus dem Zwischenspeicher plus den Änderungen seit dem letzten Stand
+// Ein gemeinsames Training zählt sofort auch für den Partner (Übergabe), solange es bei ihm noch nicht angekommen ist
 function buildBoard(members, cache, { offline = false, at = Date.now() } = {}) {
   const me = state.user && state.user.uid;
   const since = Date.now() - BOARD_DAYS * DAY;
-  const mine = { sessions: state.sessions.filter((s) => s.startedAt >= since), sports: state.sports.filter((s) => s.startedAt >= since) };
+  const recent = (list) => (list || []).filter((s) => s.startedAt >= since);
   const people = (cache && cache.people) || {};
+  const lists = {};
+  for (const m of members) {
+    lists[m.uid] = m.uid === me
+      ? { sessions: recent(state.sessions), sports: recent(state.sports), handovers: recent(state.handovers) }
+      : splitSessions((people[m.uid] && people[m.uid].items) || []);
+  }
+  const all = withHandovers(lists);
   return {
     at, offline, syncedAt: (cache && cache.syncedAt) || 0,
-    members: members.map((m) => ({ ...m, ...(m.uid === me ? mine : splitSessions((people[m.uid] && people[m.uid].items) || [])) }))
+    members: members.map((m) => {
+      const x = all[m.uid];
+      let bests = m.uid === me && state.profile?.bests ? state.profile.bests : m.bests;
+      for (const s of x.added) if (s.exercises.length) bests = mergeBests(bests || {}, s.exercises, s.startedAt);
+      return { ...m, sessions: x.sessions, sports: x.sports, ...(bests ? { bests } : {}) };
+    })
   };
 }
 // Letzter Stand der Bestenliste, solange sie neu geladen wird (z. B. direkt nach einem Training oder ohne Netz)
@@ -900,7 +956,8 @@ async function syncBoard({ members: known } = {}) {
   writeBoardCache(next);
   const board = buildBoard(members, next, { offline, at: offline ? next.syncedAt : Date.now() });
   setState({ board, members, boardCache: next });
-  importHandovers(people).catch((err) => console.error(err));
+  const incoming = others.flatMap((m) => handoversFor(me, m.uid, people[m.uid]?.items));
+  importHandovers(incoming).then(() => (full && !offline ? importOlderHandovers(others) : 0)).catch((err) => console.error(err));
   if (!offline) toastErfolge(refreshErfolge());
   return board;
 }
@@ -951,7 +1008,7 @@ function planWeeksMap() {
 export function erfolgContext() {
   const p = state.profile || {};
   return {
-    me: state.user?.uid, sessions: state.sessions, sports: state.sports, plans: state.plans, members: state.members, boardCache: state.boardCache,
+    me: state.user?.uid, sessions: state.sessions, sports: state.sports, handovers: state.handovers || [], plans: state.plans, members: state.members, boardCache: state.boardCache,
     archiv: p.erfolgArchiv, bests: p.bests || {}, planWeeks: planWeeksMap(), cuts: p.currentPlan?.startedAt ? [p.currentPlan.startedAt] : [], now: Date.now()
   };
 }
