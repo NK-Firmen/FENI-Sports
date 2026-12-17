@@ -15,7 +15,7 @@ import { TopBar, Sheet, Confirm, Redirect, Segmented } from '../components/ui.js
 import { ExercisePicker } from '../components/ExercisePicker.jsx';
 import { IconCheck, IconInfo, IconUp, IconNext, IconBack, IconList, IconPlus, IconMinus, IconTrash, IconSkip, IconLink, IconNote, IconPain } from '../components/Icons.jsx';
 import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
-import { fmtNum, fmtClock, fmtSetShort, DEFAULT_REPS } from '../lib/calc.js';
+import { fmtNum, fmtClock, fmtSetShort, startReps } from '../lib/calc.js';
 import { ValueStepper } from '../components/ValueStepper.jsx';
 import { beep, unlockAudio } from '../lib/sound.js';
 import { Circuit } from './Circuit.jsx';
@@ -35,7 +35,7 @@ function SetPanel({ ex, type, inc, target, set, setName, who, sides, onPatch }) 
   const repLabel = type === 'time' ? 'Sekunden' : 'Wiederholungen';
   const repProps = type === 'time'
     ? { step: 5, min: 5, max: 900, start: target.min || 30, unit: 's' }
-    : { step: 1, min: 1, max: 100, start: DEFAULT_REPS };
+    : { step: 1, min: 1, max: 100, start: startReps(target) };
   const row = (text, props) => (
     <div class="stepper-row">
       <span class="stepper-label">{text}</span>

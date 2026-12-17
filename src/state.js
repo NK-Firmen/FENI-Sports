@@ -389,7 +389,7 @@ function buildPartnerPart(target, pSessions) {
   const type = exType(ex);
   const sets = [];
   for (let k = 0; k < n; k++) {
-    sets.push({ w: last?.sets?.[Math.min(k, last.sets.length - 1)]?.w ?? null, ...presetReps(type, { min: target.min || 8 }, last, { perSide: !!ex.perSide }, k), done: false });
+    sets.push({ w: last?.sets?.[Math.min(k, last.sets.length - 1)]?.w ?? null, ...presetReps(type, { min: target.min || 8, max: target.max }, last, { perSide: !!ex.perSide }, k), done: false });
   }
   return { sets, last, assist: last?.assist ? 'band' : '', type };
 }
@@ -466,11 +466,24 @@ export function resumeExercise(i) { updateWorkout((w) => { w.items[i].skipped = 
 const setsOf = (item, who) => (who === 'partner' ? item.p.sets : item.sets);
 export function updateSet(i, j, patch, who = 'me') {
   updateWorkout((w) => {
-    const s = setsOf(w.items[i], who)[j];
+    const sets = setsOf(w.items[i], who);
+    const s = sets[j];
+    const before = s.w;
     Object.assign(s, patch);
     if ('rL' in patch || 'rR' in patch) s.r = sidesR(s);
+    // Neues Gewicht: Die folgenden offenen Sätze, die bisher dasselbe Gewicht hatten, übernehmen es.
+    // So bleibt eine absichtliche Steigerung von Satz zu Satz erhalten; Aufwärmsätze sind ausgenommen.
+    const nw = patch.w;
+    if ('w' in patch && nw !== null && nw !== undefined && nw !== '' && !s.warmup && !sameW(nw, before)) {
+      for (let k = j + 1; k < sets.length; k++) {
+        const x = sets[k];
+        if (!x.done && !x.warmup && sameW(x.w, before)) x.w = nw;
+      }
+    }
   });
 }
+const numOrNull = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+const sameW = (a, b) => numOrNull(a) === numOrNull(b);
 const workIndex = (sets, j) => sets.slice(0, j).filter((x) => !x.warmup).length;
 // Einseitige Übungen: Wiederholungen je Seite; als „Wiederholungen“ zählt die schwächere Seite
 const sidesR = (s) => (s.rL > 0 && s.rR > 0 ? Math.min(s.rL, s.rR) : s.rL > 0 ? s.rL : s.rR > 0 ? s.rR : null);
@@ -581,7 +594,7 @@ export function replaceExercise(i, exId) {
     const item = buildItem({ ex: exId, sets: t.sets, min: t.min, max: t.max, rest: t.rest, link: old.link });
     if (old.ausgleich) item.ausgleich = true;
     item.swappedFrom = old.ex;
-    if (w.partnerMode) item.p = buildPartnerPart({ ex: exId, sets: t.sets, min: t.min }, partnerSessions(w.partnerUid));
+    if (w.partnerMode) item.p = buildPartnerPart({ ex: exId, sets: t.sets, min: t.min, max: t.max }, partnerSessions(w.partnerUid));
     w.items[i] = item;
   });
 }
