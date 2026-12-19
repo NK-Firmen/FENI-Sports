@@ -1,3 +1,5 @@
+import { useEffect } from 'preact/hooks';
+import { setSoundPrefs } from './lib/sound.js';
 import { useAppState } from './state.js';
 import { Toast } from './components/ui.jsx';
 import { LogoLockup } from './components/Icons.jsx';
@@ -45,7 +47,9 @@ function UpdateBanner() {
 }
 
 export function App() {
-  const { boot, nav } = useAppState();
+  const { boot, nav, profile } = useAppState();
+  // Ton, Lautstärke und Dauer der Signaltöne aus dem Profil
+  useEffect(() => { setSoundPrefs(profile?.prefs); }, [profile?.prefs]);
   let content;
   if (boot === 'loading') content = <Loading />;
   else if (boot === 'auth') content = <AuthScreen />;

@@ -18,6 +18,7 @@ import { exById, exType, exInc, EQUIPMENT } from '../data/exercises.js';
 import { fmtNum, fmtClock, fmtSetShort, startReps } from '../lib/calc.js';
 import { ValueStepper } from '../components/ValueStepper.jsx';
 import { beep, unlockAudio } from '../lib/sound.js';
+import { keepAwake } from '../lib/wakelock.js';
 import { Circuit } from './Circuit.jsx';
 
 // Alle Bänder im Studio sind gleich stark
@@ -97,6 +98,10 @@ export function Workout() {
     }
   }, [restLeft !== null && restLeft <= 0]);
   const restHidden = !!rest?.hidden;
+  // Bildschirm bleibt in der Satzpause an, damit am Ende sicher der Ton kommt
+  const resting = !!rest && restLeft > 0;
+  useEffect(() => { keepAwake(resting); }, [resting]);
+  useEffect(() => () => keepAwake(false), []);
 
   if (!workout) return <Redirect />;
   if (workout.mode === 'zirkel') return <Circuit />;
